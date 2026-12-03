@@ -14,17 +14,8 @@ import { SankeyDiagram } from "../SankeyDiagram";
 
 export function Home() {
   let navigate = useNavigate();
-  const [hello, setHello] = useState("nothing received");
   const [transferList, setTransferList] = useState<TransferGroup[]>([]);
   const { user, loading } = useAuth();
-
-  useEffect(() => {
-    const fetchEcho = async () => {
-      const data = await api.echo();
-      setHello(data);
-    };
-    fetchEcho();
-  }, []);
 
   useEffect(() => {
     if (loading) return;
@@ -94,25 +85,12 @@ export function Home() {
     setTransferList(transferList.filter((item) => !elementsToRemove.includes(item.sourceId as number)));
   };
 
-  const buttonLogout = (e: any) => {
-    logout();
-    console.log("Logged out");
-    navigate("/Login");
-  };
-
   if (loading) {
     return <div className="App">Loading...</div>;
   }
 
   return (
     <div className="App">
-      <span>hello:{hello}</span>
-      <br></br>
-      <Link to="/AccountList">AccountList</Link>
-      <Link to="/TransferEdit">AddTransfer</Link>
-      <Link to="/TransfersHistoryTable">TransfersHistoryTable</Link>
-      <button onClick={buttonLogout}>logout</button>
-
       {transferList?.map((x) => {
         console.log("map transfer list");
         console.log(x.sourceId);

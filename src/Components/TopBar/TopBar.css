@@ -1,0 +1,243 @@
+.pt-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background-color: #ffffff;
+  border-bottom: 1px solid #e5e7ef;
+  box-shadow: 0 1px 3px rgba(75, 72, 148, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  margin-bottom: 24px;
+}
+
+.pt-topbar__inner {
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 10px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.pt-topbar__left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.pt-topbar__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: #1f2238;
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+  transition: opacity 0.15s ease;
+}
+
+.pt-topbar__brand:hover {
+  opacity: 0.85;
+}
+
+.pt-topbar__logo {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #4b4894 0%, #3b387a 100%);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(75, 72, 148, 0.28);
+  flex-shrink: 0;
+}
+
+.pt-topbar__greeting {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background-color: #f4f4fa;
+  border: 1px solid #e4e4f2;
+  color: #4a4d68;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.pt-topbar__status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: #9ca3af;
+  flex-shrink: 0;
+}
+
+.pt-topbar__status-dot--online {
+  background-color: #22c55e;
+  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.2);
+}
+
+.pt-topbar__nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.pt-topbar__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Shared button system matching the #4B4894 table header theme */
+.pt-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease,
+    box-shadow 0.16s ease, transform 0.12s ease;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.pt-btn:focus-visible {
+  outline: 2px solid #4b4894;
+  outline-offset: 2px;
+}
+
+.pt-btn:active {
+  transform: translateY(1px);
+}
+
+.pt-btn svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+/* Navigation pill buttons */
+.pt-btn--nav {
+  background-color: transparent;
+  color: #464963;
+}
+
+.pt-btn--nav:hover {
+  background-color: #f1f1f9;
+  color: #2d2b63;
+}
+
+.pt-btn--nav.is-active {
+  background-color: #ecebf8;
+  color: #4b4894;
+  font-weight: 600;
+  border-color: #d7d5f0;
+}
+
+/* Primary CTA button */
+.pt-btn--primary {
+  background-color: #4b4894;
+  color: #ffffff;
+  border-color: #434389;
+  box-shadow: 0 1px 2px rgba(75, 72, 148, 0.25);
+}
+
+.pt-btn--primary:hover {
+  background-color: #3f3c80;
+  border-color: #363470;
+  box-shadow: 0 3px 8px rgba(75, 72, 148, 0.28);
+  transform: translateY(-1px);
+}
+
+.pt-btn--primary:active {
+  transform: translateY(0);
+}
+
+.pt-btn--primary.is-active {
+  box-shadow: 0 0 0 3px rgba(75, 72, 148, 0.25);
+}
+
+/* Secondary / outline button */
+.pt-btn--secondary {
+  background-color: #ffffff;
+  color: #3a3d56;
+  border-color: #d8dbe8;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.pt-btn--secondary:hover {
+  background-color: #f7f7fc;
+  border-color: #b9bed6;
+  color: #22243a;
+}
+
+/* Subtle danger button for Logout */
+.pt-btn--logout {
+  background-color: #ffffff;
+  color: #525670;
+  border-color: #dcdde8;
+}
+
+.pt-btn--logout:hover {
+  background-color: #fef2f2;
+  border-color: #f5c2c7;
+  color: #b91c1c;
+}
+
+/* Secondary toolbar for subpages (AccountList, History) */
+.pt-page-toolbar {
+  max-width: 1360px;
+  margin: 0 auto 18px auto;
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.pt-page-toolbar__title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: #262840;
+  letter-spacing: -0.01em;
+}
+
+.pt-page-toolbar__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 768px) {
+  .pt-topbar__inner {
+    padding: 10px 14px;
+    gap: 10px;
+  }
+
+  .pt-topbar__greeting {
+    display: none;
+  }
+
+  .pt-btn {
+    padding: 7px 11px;
+    font-size: 13px;
+  }
+}

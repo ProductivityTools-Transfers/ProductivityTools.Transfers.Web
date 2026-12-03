@@ -8,6 +8,7 @@ import { AccountList } from "./Components/AccountList";
 import { AccountEdit } from "./Components/AccountEdit";
 import { Home } from "./Components/Home";
 import { TransferEdit } from "./Components/TransferEdit";
+import { TopBar } from "./Components/TopBar";
 import Login from "./Session/Login";
 import { AuthProvider } from "./Session/AuthContext";
 
@@ -16,6 +17,7 @@ function App() {
     <div className="App">
       <BrowserRouter>
         <AuthProvider>
+          <TopBar />
           <Routes>
             <Route path="/Login" element={<Login />} />
             <Route path="/AccountList" element={<AccountList />} />

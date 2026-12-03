@@ -72,8 +72,6 @@ export function TransferEdit() {
   };
   return (
     <div>
-      <Link to="/Home">Home</Link>
-      <br></br>
       transferId:<span>{transfer?.transferId || ""}</span>
       <br />
       Source:
