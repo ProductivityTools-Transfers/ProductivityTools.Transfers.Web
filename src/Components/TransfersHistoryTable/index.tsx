@@ -6,6 +6,7 @@ import "./TransfersHistoryTable.css";
 
 type ChartMode = "total" | "byTag" | "compare";
 type ScopeMode = "leaf" | "root" | string; // 'leaf', 'root', or 'source:<Name>'
+type DiffKind = "added" | "increased" | "decreased" | "removed";
 
 interface NormalizedRecord {
   id: number;
@@ -27,6 +28,25 @@ interface TransferRow {
   firstValue: number | null;
   latestValue: number | null;
   delta: number | null;
+  deltaPct: number | null;
+}
+
+interface DiffItem {
+  pairKey: string;
+  source: string;
+  target: string;
+  targetTag: string | null;
+  fromValue: number;
+  toValue: number;
+  delta: number;
+  deltaPct: number | null;
+  kind: DiffKind;
+}
+
+interface JumpSummary {
+  fromDate: string;
+  toDate: string;
+  delta: number;
   deltaPct: number | null;
 }
 
@@ -68,6 +88,9 @@ export function TransfersHistoryTable() {
   const [search, setSearch] = useState<string>("");
   const [selectedPairs, setSelectedPairs] = useState<string[]>([]);
   const [selectionInitialized, setSelectionInitialized] = useState<boolean>(false);
+  const [diffFromDate, setDiffFromDate] = useState<string>("");
+  const [diffToDate, setDiffToDate] = useState<string>("");
+  const [diffInitialized, setDiffInitialized] = useState<boolean>(false);
 
   const loadHistory = useCallback(async () => {
     setLoading(true);
@@ -232,37 +255,173 @@ export function TransfersHistoryTable() {
     );
   }, [allRows, search]);
 
-  // Total costs series + summary deltas
-  const { totalChartData, latestTotal, prevDelta, prevDeltaPct, fullDelta, fullDeltaPct } =
-    useMemo(() => {
-      const rows: any[] = [["Date", "Total Cost"]];
-      const totals: number[] = [];
+  // Total costs series + summary deltas + biggest jumps
+  const {
+    totalChartData,
+    latestTotal,
+    prevDelta,
+    prevDeltaPct,
+    fullDelta,
+    fullDeltaPct,
+    topJumps,
+  } = useMemo(() => {
+    const rows: any[] = [["Date", "Total Cost"]];
+    const totals: number[] = [];
 
-      sortedDates.forEach((d) => {
-        const scoped = getScopedRecordsForDate(d);
-        const sum = Number(scoped.reduce((acc, r) => acc + r.value, 0).toFixed(2));
-        totals.push(sum);
-        rows.push([d, { v: sum, f: formatAmount(sum) }]);
+    sortedDates.forEach((d) => {
+      const scoped = getScopedRecordsForDate(d);
+      const sum = Number(scoped.reduce((acc, r) => acc + r.value, 0).toFixed(2));
+      totals.push(sum);
+      rows.push([d, { v: sum, f: formatAmount(sum) }]);
+    });
+
+    const jumps: JumpSummary[] = [];
+    for (let i = 1; i < sortedDates.length; i++) {
+      const prevVal = totals[i - 1];
+      const nextVal = totals[i];
+      const delta = Number((nextVal - prevVal).toFixed(2));
+      if (Math.abs(delta) >= 0.01) {
+        jumps.push({
+          fromDate: sortedDates[i - 1],
+          toDate: sortedDates[i],
+          delta,
+          deltaPct: prevVal > 0 ? (delta / prevVal) * 100 : null,
+        });
+      }
+    }
+    jumps.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+
+    const latest = totals.length > 0 ? totals[totals.length - 1] : null;
+    const prev = totals.length >= 2 ? totals[totals.length - 2] : null;
+    const first = totals.length >= 2 ? totals[0] : null;
+
+    const pDelta = latest != null && prev != null ? Number((latest - prev).toFixed(2)) : null;
+    const pPct = pDelta != null && prev != null && prev > 0 ? (pDelta / prev) * 100 : null;
+    const fDelta = latest != null && first != null ? Number((latest - first).toFixed(2)) : null;
+    const fPct = fDelta != null && first != null && first > 0 ? (fDelta / first) * 100 : null;
+
+    return {
+      totalChartData: rows,
+      latestTotal: latest,
+      prevDelta: pDelta,
+      prevDeltaPct: pPct,
+      fullDelta: fDelta,
+      fullDeltaPct: fPct,
+      topJumps: jumps.slice(0, 5),
+    };
+  }, [sortedDates, getScopedRecordsForDate]);
+
+  // Initialize diff dates to the largest jump (or latest two dates)
+  useEffect(() => {
+    if (!diffInitialized && sortedDates.length >= 2) {
+      if (topJumps.length > 0) {
+        setDiffFromDate(topJumps[0].fromDate);
+        setDiffToDate(topJumps[0].toDate);
+      } else {
+        setDiffFromDate(sortedDates[sortedDates.length - 2]);
+        setDiffToDate(sortedDates[sortedDates.length - 1]);
+      }
+      setDiffInitialized(true);
+    }
+  }, [diffInitialized, sortedDates, topJumps]);
+
+  // Snapshot Diff between diffFromDate and diffToDate under current scope
+  const diffSummary = useMemo(() => {
+    if (!diffFromDate || !diffToDate) {
+      return null;
+    }
+
+    const aggregateByPair = (dateKey: string) => {
+      const map = new Map<
+        string,
+        { source: string; target: string; targetTag: string | null; value: number }
+      >();
+      getScopedRecordsForDate(dateKey).forEach((r) => {
+        const existing = map.get(r.pairKey);
+        if (existing) {
+          existing.value += r.value;
+          if (r.targetTag && !existing.targetTag) existing.targetTag = r.targetTag;
+        } else {
+          map.set(r.pairKey, {
+            source: r.source,
+            target: r.target,
+            targetTag: r.targetTag,
+            value: r.value,
+          });
+        }
       });
+      return map;
+    };
 
-      const latest = totals.length > 0 ? totals[totals.length - 1] : null;
-      const prev = totals.length >= 2 ? totals[totals.length - 2] : null;
-      const first = totals.length >= 2 ? totals[0] : null;
+    const fromMap = aggregateByPair(diffFromDate);
+    const toMap = aggregateByPair(diffToDate);
+    const allKeys = new Set<string>([...Array.from(fromMap.keys()), ...Array.from(toMap.keys())]);
 
-      const pDelta = latest != null && prev != null ? Number((latest - prev).toFixed(2)) : null;
-      const pPct = pDelta != null && prev != null && prev > 0 ? (pDelta / prev) * 100 : null;
-      const fDelta = latest != null && first != null ? Number((latest - first).toFixed(2)) : null;
-      const fPct = fDelta != null && first != null && first > 0 ? (fDelta / first) * 100 : null;
+    const items: DiffItem[] = [];
+    let fromTotal = 0;
+    let toTotal = 0;
+    let addedSum = 0;
+    let increasedSum = 0;
+    let decreasedSum = 0;
+    let removedSum = 0;
 
-      return {
-        totalChartData: rows,
-        latestTotal: latest,
-        prevDelta: pDelta,
-        prevDeltaPct: pPct,
-        fullDelta: fDelta,
-        fullDeltaPct: fPct,
-      };
-    }, [sortedDates, getScopedRecordsForDate]);
+    allKeys.forEach((key) => {
+      const a = fromMap.get(key);
+      const b = toMap.get(key);
+      const fromValue = Number((a?.value ?? 0).toFixed(2));
+      const toValue = Number((b?.value ?? 0).toFixed(2));
+      fromTotal += fromValue;
+      toTotal += toValue;
+
+      const delta = Number((toValue - fromValue).toFixed(2));
+      if (Math.abs(delta) < 0.01) return;
+
+      let kind: DiffKind;
+      if (fromValue === 0 && toValue > 0) {
+        kind = "added";
+        addedSum += delta;
+      } else if (fromValue > 0 && toValue === 0) {
+        kind = "removed";
+        removedSum += delta;
+      } else if (delta > 0) {
+        kind = "increased";
+        increasedSum += delta;
+      } else {
+        kind = "decreased";
+        decreasedSum += delta;
+      }
+
+      items.push({
+        pairKey: key,
+        source: b?.source || a?.source || "",
+        target: b?.target || a?.target || "",
+        targetTag: b?.targetTag || a?.targetTag || null,
+        fromValue,
+        toValue,
+        delta,
+        deltaPct: fromValue > 0 ? (delta / fromValue) * 100 : null,
+        kind,
+      });
+    });
+
+    items.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+    const maxAbsDelta = items.length > 0 ? Math.abs(items[0].delta) : 1;
+    const netDelta = Number((toTotal - fromTotal).toFixed(2));
+    const netDeltaPct = fromTotal > 0 ? (netDelta / fromTotal) * 100 : null;
+
+    return {
+      items,
+      maxAbsDelta,
+      fromTotal: Number(fromTotal.toFixed(2)),
+      toTotal: Number(toTotal.toFixed(2)),
+      addedSum: Number(addedSum.toFixed(2)),
+      increasedSum: Number(increasedSum.toFixed(2)),
+      decreasedSum: Number(decreasedSum.toFixed(2)),
+      removedSum: Number(removedSum.toFixed(2)),
+      netDelta,
+      netDeltaPct,
+    };
+  }, [diffFromDate, diffToDate, getScopedRecordsForDate]);
 
   // By-Tag stacked chart data
   const byTagChartData = useMemo(() => {
@@ -318,6 +477,30 @@ export function TransfersHistoryTable() {
     return rows;
   }, [allRows, selectedPairs, sortedDates]);
 
+  const chartEvents = useMemo(
+    () => [
+      {
+        eventName: "select" as const,
+        callback: ({ chartWrapper }: any) => {
+          const chart = chartWrapper?.getChart();
+          if (!chart) return;
+          const selection = chart.getSelection();
+          if (!selection || selection.length === 0) return;
+          const rowIdx = selection[0].row;
+          if (rowIdx == null || sortedDates.length < 2) return;
+          if (rowIdx > 0 && rowIdx < sortedDates.length) {
+            setDiffFromDate(sortedDates[rowIdx - 1]);
+            setDiffToDate(sortedDates[rowIdx]);
+          } else if (rowIdx === 0) {
+            setDiffFromDate(sortedDates[0]);
+            setDiffToDate(sortedDates[1]);
+          }
+        },
+      },
+    ],
+    [sortedDates]
+  );
+
   const togglePair = (pairKey: string) => {
     setSelectedPairs((prev) =>
       prev.includes(pairKey) ? prev.filter((k) => k !== pairKey) : [...prev, pairKey]
@@ -333,6 +516,16 @@ export function TransfersHistoryTable() {
         ? "pt-history-delta--down"
         : "pt-history-delta--flat";
     return <span className={`pt-history-delta ${cls}`}>{formatDelta(delta, pct)}</span>;
+  };
+
+  const renderKindBadge = (kind: DiffKind) => {
+    const labelMap: Record<DiffKind, string> = {
+      added: "NEW",
+      increased: "UP",
+      decreased: "DOWN",
+      removed: "REMOVED",
+    };
+    return <span className={`pt-diff-kind pt-diff-kind--${kind}`}>{labelMap[kind]}</span>;
   };
 
   const singleDate = sortedDates.length <= 1;
@@ -398,7 +591,7 @@ export function TransfersHistoryTable() {
           <div>
             <h3 className="pt-history-card__title">Cost Changes Over Time</h3>
             <p className="pt-history-card__subtitle">
-              Track total monthly costs, tag categories, or individual transfers across snapshots
+              Click any point on the chart to inspect what changed compared to the previous snapshot
             </p>
           </div>
 
@@ -485,6 +678,7 @@ export function TransfersHistoryTable() {
               width="100%"
               height="340px"
               data={totalChartData}
+              chartEvents={chartEvents}
               options={{
                 ...baseChartOptions,
                 legend: { position: "none" },
@@ -503,6 +697,7 @@ export function TransfersHistoryTable() {
                 width="100%"
                 height="360px"
                 data={byTagChartData}
+                chartEvents={chartEvents}
                 options={{
                   ...baseChartOptions,
                   isStacked: true,
@@ -523,6 +718,7 @@ export function TransfersHistoryTable() {
               width="100%"
               height="360px"
               data={compareChartData}
+              chartEvents={chartEvents}
               options={{
                 ...baseChartOptions,
                 lineWidth: 2.5,
@@ -533,6 +729,197 @@ export function TransfersHistoryTable() {
           )}
         </div>
       </div>
+
+      {/* What Changed (Snapshot Diff Inspector) */}
+      {!loading && sortedDates.length >= 2 && (
+        <div className="pt-history-card">
+          <div className="pt-history-card__header">
+            <div>
+              <h3 className="pt-history-card__title">What Changed</h3>
+              <p className="pt-history-card__subtitle">
+                Breakdown of added, removed, and changed transfers between two snapshots
+              </p>
+            </div>
+
+            <div className="pt-diff-date-picker">
+              <select
+                className="pt-history-select"
+                value={diffFromDate}
+                onChange={(e) => setDiffFromDate(e.target.value)}
+                aria-label="Compare from date"
+              >
+                {sortedDates.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+              <span className="pt-diff-date-arrow" aria-hidden="true">
+                →
+              </span>
+              <select
+                className="pt-history-select"
+                value={diffToDate}
+                onChange={(e) => setDiffToDate(e.target.value)}
+                aria-label="Compare to date"
+              >
+                {sortedDates.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {topJumps.length > 0 && (
+            <div className="pt-diff-jumps">
+              <span className="pt-diff-jumps__label">Biggest jumps:</span>
+              {topJumps.map((jump) => {
+                const isActive =
+                  diffFromDate === jump.fromDate && diffToDate === jump.toDate;
+                const sign = jump.delta > 0 ? "+" : "";
+                return (
+                  <button
+                    key={`${jump.fromDate}-${jump.toDate}`}
+                    type="button"
+                    className={`pt-diff-jump-pill ${isActive ? "is-active" : ""}`}
+                    onClick={() => {
+                      setDiffFromDate(jump.fromDate);
+                      setDiffToDate(jump.toDate);
+                    }}
+                    title={`Compare ${jump.fromDate} → ${jump.toDate}`}
+                  >
+                    <span>{jump.toDate}</span>
+                    <span
+                      className={`pt-diff-jump-pill__val ${
+                        jump.delta > 0
+                          ? "pt-diff-jump-pill__val--up"
+                          : "pt-diff-jump-pill__val--down"
+                      }`}
+                    >
+                      {sign}
+                      {formatAmount(jump.delta)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {diffSummary && (
+            <>
+              <div className="pt-diff-bridge">
+                <span className="pt-diff-bridge__chip">
+                  {diffFromDate}: <strong>{formatAmount(diffSummary.fromTotal)}</strong>
+                </span>
+                {diffSummary.addedSum !== 0 && (
+                  <span className="pt-diff-bridge__chip pt-diff-bridge__chip--new">
+                    New: <strong>+{formatAmount(diffSummary.addedSum)}</strong>
+                  </span>
+                )}
+                {diffSummary.increasedSum !== 0 && (
+                  <span className="pt-diff-bridge__chip pt-diff-bridge__chip--up">
+                    Increases: <strong>+{formatAmount(diffSummary.increasedSum)}</strong>
+                  </span>
+                )}
+                {diffSummary.decreasedSum !== 0 && (
+                  <span className="pt-diff-bridge__chip pt-diff-bridge__chip--down">
+                    Decreases: <strong>{formatAmount(diffSummary.decreasedSum)}</strong>
+                  </span>
+                )}
+                {diffSummary.removedSum !== 0 && (
+                  <span className="pt-diff-bridge__chip pt-diff-bridge__chip--removed">
+                    Removed: <strong>{formatAmount(diffSummary.removedSum)}</strong>
+                  </span>
+                )}
+                <span className="pt-diff-bridge__chip">
+                  {diffToDate}: <strong>{formatAmount(diffSummary.toTotal)}</strong>
+                </span>
+                {renderDeltaBadge(diffSummary.netDelta, diffSummary.netDeltaPct)}
+              </div>
+
+              {diffSummary.items.length === 0 ? (
+                <div className="pt-history-state">
+                  No changes between {diffFromDate} and {diffToDate} in the selected scope.
+                </div>
+              ) : (
+                <div className="pt-history-table-wrap">
+                  <table className="pt-history-table">
+                    <thead>
+                      <tr>
+                        <th style={{ width: "92px" }}>Type</th>
+                        <th>Transfer</th>
+                        <th>Tag</th>
+                        <th className="is-right">{diffFromDate}</th>
+                        <th className="is-right">{diffToDate}</th>
+                        <th className="is-right">Change (Δ)</th>
+                        <th className="pt-diff-bar-cell">Impact</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {diffSummary.items.map((item) => {
+                        const widthPct = Math.max(
+                          6,
+                          Math.round((Math.abs(item.delta) / diffSummary.maxAbsDelta) * 100)
+                        );
+                        return (
+                          <tr key={item.pairKey}>
+                            <td>{renderKindBadge(item.kind)}</td>
+                            <td>
+                              <span className="pt-history-pair">
+                                <span className="pt-history-source">{item.source}</span>
+                                <span className="pt-history-arrow">→</span>
+                                <span className="pt-history-target">{item.target}</span>
+                              </span>
+                            </td>
+                            <td>
+                              {item.targetTag ? (
+                                <span className="pt-history-tag">{item.targetTag}</span>
+                              ) : (
+                                <span className="pt-history-muted">—</span>
+                              )}
+                            </td>
+                            <td className="is-right">
+                              {item.fromValue > 0 ? (
+                                formatAmount(item.fromValue)
+                              ) : (
+                                <span className="pt-history-muted">—</span>
+                              )}
+                            </td>
+                            <td className="is-right">
+                              {item.toValue > 0 ? (
+                                formatAmount(item.toValue)
+                              ) : (
+                                <span className="pt-history-muted">—</span>
+                              )}
+                            </td>
+                            <td className="is-right">
+                              {renderDeltaBadge(item.delta, item.deltaPct)}
+                            </td>
+                            <td className="pt-diff-bar-cell">
+                              <div className="pt-diff-bar-track">
+                                <div
+                                  className={`pt-diff-bar-fill ${
+                                    item.delta > 0
+                                      ? "pt-diff-bar-fill--up"
+                                      : "pt-diff-bar-fill--down"
+                                  }`}
+                                  style={{ width: `${widthPct}%` }}
+                                />
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
 
       {/* History Matrix Table Card */}
       <div className="pt-history-card">
@@ -582,10 +969,10 @@ export function TransfersHistoryTable() {
             <table className="pt-history-table">
               <thead>
                 <tr>
-                  <th style={{ width: "36px" }} title="Compare on chart">
+                  <th className="is-sticky-check" style={{ width: "36px" }} title="Compare on chart">
                     ★
                   </th>
-                  <th>Transfer</th>
+                  <th className="is-sticky-transfer">Transfer</th>
                   <th>Tag</th>
                   {sortedDates.map((d) => (
                     <th key={d} className="is-right">
@@ -603,7 +990,7 @@ export function TransfersHistoryTable() {
                       key={row.pairKey}
                       className={isSelected ? "is-selected" : ""}
                     >
-                      <td>
+                      <td className="is-sticky-check">
                         <input
                           type="checkbox"
                           className="pt-transfer-checkbox"
@@ -615,7 +1002,7 @@ export function TransfersHistoryTable() {
                           aria-label={`Compare ${row.source} to ${row.target}`}
                         />
                       </td>
-                      <td>
+                      <td className="is-sticky-transfer">
                         <span className="pt-history-pair">
                           <span className="pt-history-source">{row.source}</span>
                           <span className="pt-history-arrow">→</span>

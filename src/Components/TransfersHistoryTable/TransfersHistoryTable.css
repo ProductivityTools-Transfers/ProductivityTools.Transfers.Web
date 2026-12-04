@@ -238,6 +238,211 @@
   border-left: none;
 }
 
+.pt-history-table th.is-sticky-check,
+.pt-history-table td.is-sticky-check {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+}
+
+.pt-history-table th.is-sticky-transfer,
+.pt-history-table td.is-sticky-transfer {
+  position: sticky;
+  left: 36px;
+  z-index: 2;
+  box-shadow: 2px 0 6px -2px rgba(15, 23, 42, 0.12);
+}
+
+.pt-history-table thead th.is-sticky-check,
+.pt-history-table thead th.is-sticky-transfer {
+  background-color: #4b4894;
+  z-index: 3;
+}
+
+.pt-history-table tbody tr td.is-sticky-check,
+.pt-history-table tbody tr td.is-sticky-transfer {
+  background-color: #ffffff;
+}
+
+.pt-history-table tbody tr:nth-child(even) td.is-sticky-check,
+.pt-history-table tbody tr:nth-child(even) td.is-sticky-transfer {
+  background-color: #fafafe;
+}
+
+.pt-history-table tbody tr:hover td.is-sticky-check,
+.pt-history-table tbody tr:hover td.is-sticky-transfer {
+  background-color: #f0effa;
+}
+
+.pt-history-table tbody tr.is-selected td.is-sticky-check,
+.pt-history-table tbody tr.is-selected td.is-sticky-transfer {
+  background-color: #ecebf8;
+}
+
+/* Snapshot Diff / What Changed Inspector */
+.pt-diff-jumps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 20px;
+  border-bottom: 1px solid #f0f1f7;
+  background-color: #fbfbfe;
+}
+
+.pt-diff-jumps__label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #525670;
+  margin-right: 2px;
+}
+
+.pt-diff-jump-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid #d8dbe8;
+  background-color: #ffffff;
+  color: #3a3d56;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+  font-variant-numeric: tabular-nums;
+}
+
+.pt-diff-jump-pill:hover {
+  border-color: #4b4894;
+  background-color: #f4f4fb;
+}
+
+.pt-diff-jump-pill.is-active {
+  background-color: #4b4894;
+  border-color: #4b4894;
+  color: #ffffff;
+}
+
+.pt-diff-jump-pill__val {
+  font-weight: 700;
+}
+
+.pt-diff-jump-pill:not(.is-active) .pt-diff-jump-pill__val--up {
+  color: #b91c1c;
+}
+
+.pt-diff-jump-pill:not(.is-active) .pt-diff-jump-pill__val--down {
+  color: #15803d;
+}
+
+.pt-diff-date-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pt-diff-date-arrow {
+  color: #8b90a7;
+  font-weight: 700;
+}
+
+.pt-diff-bridge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 12px 20px;
+  border-bottom: 1px solid #eef0f6;
+  background-color: #fafafe;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pt-diff-bridge__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background-color: #ffffff;
+  border: 1px solid #e4e6f1;
+  color: #525670;
+}
+
+.pt-diff-bridge__chip strong {
+  color: #1f2238;
+}
+
+.pt-diff-bridge__chip--new strong,
+.pt-diff-bridge__chip--up strong {
+  color: #b91c1c;
+}
+
+.pt-diff-bridge__chip--down strong,
+.pt-diff-bridge__chip--removed strong {
+  color: #15803d;
+}
+
+.pt-diff-kind {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 64px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.pt-diff-kind--added {
+  background-color: #e0e7ff;
+  color: #3730a3;
+}
+
+.pt-diff-kind--increased {
+  background-color: #fef2f2;
+  color: #b91c1c;
+}
+
+.pt-diff-kind--decreased {
+  background-color: #ecfdf5;
+  color: #15803d;
+}
+
+.pt-diff-kind--removed {
+  background-color: #f3f4f6;
+  color: #4b5563;
+}
+
+.pt-diff-bar-cell {
+  width: 120px;
+}
+
+.pt-diff-bar-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background-color: #eef0f6;
+  overflow: hidden;
+}
+
+.pt-diff-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+
+.pt-diff-bar-fill--up {
+  background-color: #dc2626;
+}
+
+.pt-diff-bar-fill--down {
+  background-color: #16a34a;
+}
+
 .pt-history-table thead th.is-right,
 .pt-history-table tbody td.is-right {
   text-align: right;
