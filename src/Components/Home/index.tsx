@@ -8,10 +8,38 @@ import { useAuth } from "../../Session/AuthContext";
 import { SankeyDiagram } from "../SankeyDiagram";
 import "./Home.css";
 
+function TableLoader({ label, rows = 5 }: { label: string; rows?: number }) {
+  return (
+    <div className="pt-table-loader-card" role="status" aria-live="polite">
+      <div className="pt-table-loader-card__header">
+        <span className="pt-spinner" aria-hidden="true" />
+        <span>{label}</span>
+      </div>
+      <div className="pt-table-loader-card__bar" aria-hidden="true" />
+      <div className="pt-table-loader-card__rows" aria-hidden="true">
+        {Array.from({ length: rows }).map((_, i) => (
+          <div key={i} className="pt-table-loader-row">
+            <span className="pt-skeleton" />
+            <span className="pt-skeleton" />
+            <span className="pt-skeleton" />
+            <span className="pt-skeleton" />
+            <span className="pt-skeleton" />
+            <span className="pt-skeleton" />
+            <span className="pt-skeleton" />
+            <span className="pt-skeleton" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function Home() {
   const navigate = useNavigate();
   const [transferList, setTransferList] = useState<TransferGroup[]>([]);
   const [checkedMap, setCheckedMap] = useState<Record<number, boolean>>({});
+  const [isLoadingRoot, setIsLoadingRoot] = useState<boolean>(true);
+  const [loadingChildId, setLoadingChildId] = useState<number | null>(null);
   const { user, loading } = useAuth();
 
   useEffect(() => {
@@ -21,17 +49,28 @@ export function Home() {
       return;
     }
 
+    let cancelled = false;
     const fetchData = async () => {
-      const data2 = await api.getTransfers(null);
-      if (data2 && data2.length > 0) {
-        const tg = {} as TransferGroup;
-        tg.sourceId = data2[0].sourceId;
-        tg.group = data2;
-        setTransferList([tg]);
+      setIsLoadingRoot(true);
+      try {
+        const data2 = await api.getTransfers(null);
+        if (!cancelled && data2 && data2.length > 0) {
+          const tg = {} as TransferGroup;
+          tg.sourceId = data2[0].sourceId;
+          tg.group = data2;
+          setTransferList([tg]);
+        }
+      } finally {
+        if (!cancelled) {
+          setIsLoadingRoot(false);
+        }
       }
     };
 
     fetchData();
+    return () => {
+      cancelled = true;
+    };
   }, [user, loading, navigate]);
 
   const expandedSourceIds = useMemo(
@@ -78,17 +117,22 @@ export function Home() {
       closeLevel(targetId);
       return;
     }
-    const data2 = await api.getTransfers(targetId);
-    if (!data2 || data2.length === 0) return;
-    const tg = {} as TransferGroup;
-    tg.group = data2;
-    tg.sourceId = targetId;
-    setTransferList((current) => {
-      if (current.some((item) => item.sourceId === targetId)) {
-        return current;
-      }
-      return [...current, tg];
-    });
+    setLoadingChildId(targetId);
+    try {
+      const data2 = await api.getTransfers(targetId);
+      if (!data2 || data2.length === 0) return;
+      const tg = {} as TransferGroup;
+      tg.group = data2;
+      tg.sourceId = targetId;
+      setTransferList((current) => {
+        if (current.some((item) => item.sourceId === targetId)) {
+          return current;
+        }
+        return [...current, tg];
+      });
+    } finally {
+      setLoadingChildId(null);
+    }
   };
 
   const handleToggleCheckbox = (transferId: number | null) => {
@@ -124,33 +168,47 @@ export function Home() {
   };
 
   if (loading) {
-    return <div className="pt-home-loading">Loading...</div>;
+    return (
+      <div className="pt-home-page">
+        <TableLoader label="Checking session..." rows={4} />
+      </div>
+    );
   }
 
   return (
     <div className="App">
       <div className="pt-home-page">
         <div className="pt-home-levels">
-          {transferList.map((x, idx) => (
-            <TransfersTable
-              key={x.sourceId ?? `root-${idx}`}
-              levelIndex={idx}
-              sourceId={x.sourceId}
-              transferList={x.group}
-              checkedMap={checkedMap}
-              expandedSourceIds={expandedSourceIds}
-              onToggleCheckbox={handleToggleCheckbox}
-              onToggleAll={handleToggleAll}
-              drillDown={drillDown}
-              clearChilds={clearChilds}
-              onCloseLevel={closeLevel}
-              onDeleted={handleDeleted}
-            />
-          ))}
+          {isLoadingRoot ? (
+            <TableLoader label="Loading transfers..." rows={5} />
+          ) : (
+            transferList.map((x, idx) => (
+              <TransfersTable
+                key={x.sourceId ?? `root-${idx}`}
+                levelIndex={idx}
+                sourceId={x.sourceId}
+                transferList={x.group}
+                checkedMap={checkedMap}
+                expandedSourceIds={expandedSourceIds}
+                onToggleCheckbox={handleToggleCheckbox}
+                onToggleAll={handleToggleAll}
+                drillDown={drillDown}
+                clearChilds={clearChilds}
+                onCloseLevel={closeLevel}
+                onDeleted={handleDeleted}
+              />
+            ))
+          )}
+
+          {loadingChildId != null && (
+            <TableLoader label="Loading child transfers..." rows={3} />
+          )}
         </div>
       </div>
 
-      <SankeyDiagram transferList={transferList} checkedMap={checkedMap} />
+      {!isLoadingRoot && (
+        <SankeyDiagram transferList={transferList} checkedMap={checkedMap} />
+      )}
     </div>
   );
 }
