@@ -1,129 +1,659 @@
-import { toHaveFormValues } from "@testing-library/jest-dom/matchers";
-import { useState, useEffect } from "react"
-import { resourceLimits } from "worker_threads";
-import { Z_ASCII } from "zlib";
-import TransferHistory from "../../Objects/TransferHistory"
-import TransferHistoryView from "../../Objects/TransferHistoryView"
-import TransferHistoryViewValue from "../../Objects/TransferHistoryViewValue"
-import * as api from "../../Services/apiService"
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Chart } from "react-google-charts";
+import TransferHistory from "../../Objects/TransferHistory";
+import * as api from "../../Services/apiService";
+import "./TransfersHistoryTable.css";
+
+type ChartMode = "total" | "byTag" | "compare";
+type ScopeMode = "leaf" | "root" | string; // 'leaf', 'root', or 'source:<Name>'
+
+interface NormalizedRecord {
+  id: number;
+  dateKey: string;
+  source: string;
+  target: string;
+  pairKey: string;
+  value: number;
+  valueComment: string | null;
+  targetTag: string | null;
+}
+
+interface TransferRow {
+  pairKey: string;
+  source: string;
+  target: string;
+  targetTag: string | null;
+  valuesByDate: Record<string, { value: number; comment: string | null }>;
+  firstValue: number | null;
+  latestValue: number | null;
+  delta: number | null;
+  deltaPct: number | null;
+}
+
+const CHART_COLORS = [
+  "#4B4894",
+  "#5E6AD2",
+  "#2F80ED",
+  "#0EA5E9",
+  "#14B8A6",
+  "#10B981",
+  "#F59E0B",
+  "#EF6C57",
+  "#8B5CF6",
+  "#EC4899",
+  "#6366F1",
+  "#64748B",
+];
+
+function formatAmount(value: number): string {
+  return value.toLocaleString("pl-PL", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+function formatDelta(delta: number | null, pct: number | null): string {
+  if (delta == null) return "—";
+  const sign = delta > 0 ? "+" : "";
+  const pctText = pct != null && Number.isFinite(pct) ? ` (${sign}${pct.toFixed(1)}%)` : "";
+  return `${sign}${formatAmount(delta)}${pctText}`;
+}
 
 export function TransfersHistoryTable() {
+  const [rawHistory, setRawHistory] = useState<TransferHistory[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [snapshotting, setSnapshotting] = useState<boolean>(false);
+  const [chartMode, setChartMode] = useState<ChartMode>("total");
+  const [scopeMode, setScopeMode] = useState<ScopeMode>("leaf");
+  const [search, setSearch] = useState<string>("");
+  const [selectedPairs, setSelectedPairs] = useState<string[]>([]);
+  const [selectionInitialized, setSelectionInitialized] = useState<boolean>(false);
 
-    const [transferHistory, setTransferHistory] = useState<TransferHistory[]>();
-
-    const [transferHistoryView, setTransferHistoryView] = useState<TransferHistoryView[]>();
-
-    useEffect(() => {
-        console.log("fetch data")
-
-        const reformat = (data: TransferHistory[]) => {
-            data.forEach(x => {
-                if (x.source != null && x.target != null) {
-                    x.artificalKey = x.source + x.target;
-                }
-            })
-
-            let result: TransferHistoryView[] = [];
-
-            data.forEach(x => {
-
-                const elementInResult = result.find(function (el) {
-                    return el.artificalKey == x.artificalKey;
-                })
-                if (elementInResult == null) {
-                    let view: TransferHistoryView = {
-                        artificalKey: x.artificalKey ?? '',
-                        source: x.source,
-                        target: x.target,
-                        values: [{
-                            transferHistoryId: x.transferHistoryId,
-                            date: x.date,
-                            value: x.value,
-                            valueComment: x.valueComment
-                        }]
-                    }
-                    result.push(view);
-                }
-                else {
-                    elementInResult.values.push({
-
-                        transferHistoryId: x.transferHistoryId,
-                        date: x.date,
-                        value: x.value,
-                        valueComment: x.valueComment
-
-                    })
-                }
-
-            })
-            setTransferHistoryView(result);
-            console.log(result);
-
-
-        }
-
-
-
-
-        const fetchData = async () => {
-            const data = await api.getTransfersHistory();
-            setTransferHistory(data);
-            console.log("xx", data);
-            reformat(data);
-
-        }
-        fetchData();
-    }, [])
-
-    const generateSnapshot = async () => {
-        var r = await api.addTransferHistorySnapshot();
-
+  const loadHistory = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await api.getTransfersHistory();
+      setRawHistory(Array.isArray(data) ? data : []);
+    } catch (err) {
+      console.error("Failed to fetch transfer history:", err);
+    } finally {
+      setLoading(false);
     }
+  }, []);
 
-    console.log("transferhistory", transferHistory)
+  useEffect(() => {
+    loadHistory();
+  }, [loadHistory]);
 
-    return (
-        <div>
-            <div className="pt-page-toolbar">
-                <h2 className="pt-page-toolbar__title">Transfers History</h2>
-                <div className="pt-page-toolbar__actions">
-                    <button type="button" className="pt-btn pt-btn--primary" onClick={generateSnapshot}>
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
-                            <circle cx="12" cy="13" r="4" />
-                        </svg>
-                        Generate Snapshot
-                    </button>
-                </div>
+  const generateSnapshot = async () => {
+    try {
+      setSnapshotting(true);
+      await api.addTransferHistorySnapshot();
+      await loadHistory();
+    } finally {
+      setSnapshotting(false);
+    }
+  };
+
+  // Normalize and chronologically sort all records
+  const { records, sortedDates, sourceNames, recordsByDate } = useMemo(() => {
+    const normalized: NormalizedRecord[] = [];
+    const dateSet = new Set<string>();
+    const sourceSet = new Set<string>();
+    const byDate: Record<string, NormalizedRecord[]> = {};
+
+    rawHistory.forEach((item, idx) => {
+      if (!item.date || !item.source || !item.target) return;
+      const dateKey = String(item.date).slice(0, 10);
+      const numericValue = Number(item.value ?? 0);
+      if (Number.isNaN(numericValue)) return;
+
+      const rec: NormalizedRecord = {
+        id: item.transferHistoryId ?? idx,
+        dateKey,
+        source: item.source,
+        target: item.target,
+        pairKey: `${item.source}|||${item.target}`,
+        value: numericValue,
+        valueComment: item.valueComment || null,
+        targetTag: item.targetTag ? item.targetTag.trim() || null : null,
+      };
+      normalized.push(rec);
+      dateSet.add(dateKey);
+      sourceSet.add(item.source);
+      if (!byDate[dateKey]) byDate[dateKey] = [];
+      byDate[dateKey].push(rec);
+    });
+
+    const dates = Array.from(dateSet).sort((a, b) => a.localeCompare(b));
+    const sources = Array.from(sourceSet).sort((a, b) => a.localeCompare(b, "pl"));
+
+    return {
+      records: normalized,
+      sortedDates: dates,
+      sourceNames: sources,
+      recordsByDate: byDate,
+    };
+  }, [rawHistory]);
+
+  // Filter records of a given snapshot date according to selected scope (avoiding double counting)
+  const getScopedRecordsForDate = useCallback(
+    (dateKey: string): NormalizedRecord[] => {
+      const dayRecords = recordsByDate[dateKey] || [];
+      if (scopeMode.startsWith("source:")) {
+        const src = scopeMode.slice("source:".length);
+        return dayRecords.filter((r) => r.source === src);
+      }
+
+      const daySources = new Set(dayRecords.map((r) => r.source));
+      const dayTargets = new Set(dayRecords.map((r) => r.target));
+
+      if (scopeMode === "root") {
+        const rootRecords = dayRecords.filter((r) => !dayTargets.has(r.source));
+        return rootRecords.length > 0 ? rootRecords : dayRecords;
+      }
+
+      // Default: 'leaf' (final expenses — targets that do not forward money further)
+      const leafRecords = dayRecords.filter((r) => !daySources.has(r.target));
+      return leafRecords.length > 0 ? leafRecords : dayRecords;
+    },
+    [recordsByDate, scopeMode]
+  );
+
+  // Build matrix rows (one row per Source -> Target)
+  const allRows: TransferRow[] = useMemo(() => {
+    const map = new Map<string, TransferRow>();
+
+    records.forEach((r) => {
+      let row = map.get(r.pairKey);
+      if (!row) {
+        row = {
+          pairKey: r.pairKey,
+          source: r.source,
+          target: r.target,
+          targetTag: r.targetTag,
+          valuesByDate: {},
+          firstValue: null,
+          latestValue: null,
+          delta: null,
+          deltaPct: null,
+        };
+        map.set(r.pairKey, row);
+      }
+      if (r.targetTag) {
+        row.targetTag = r.targetTag;
+      }
+      const existing = row.valuesByDate[r.dateKey];
+      row.valuesByDate[r.dateKey] = {
+        value: (existing?.value ?? 0) + r.value,
+        comment: r.valueComment || existing?.comment || null,
+      };
+    });
+
+    const list = Array.from(map.values()).map((row) => {
+      const presentDates = sortedDates.filter((d) => row.valuesByDate[d] != null);
+      const firstValue = presentDates.length > 0 ? row.valuesByDate[presentDates[0]].value : null;
+      const latestValue =
+        presentDates.length > 0
+          ? row.valuesByDate[presentDates[presentDates.length - 1]].value
+          : null;
+      const delta =
+        firstValue != null && latestValue != null && presentDates.length >= 2
+          ? Number((latestValue - firstValue).toFixed(2))
+          : null;
+      const deltaPct =
+        delta != null && firstValue != null && firstValue > 0
+          ? (delta / firstValue) * 100
+          : null;
+
+      return { ...row, firstValue, latestValue, delta, deltaPct };
+    });
+
+    list.sort((a, b) => (b.latestValue ?? 0) - (a.latestValue ?? 0));
+    return list;
+  }, [records, sortedDates]);
+
+  // Initialize top-5 comparison selection once data loads
+  useEffect(() => {
+    if (!selectionInitialized && allRows.length > 0) {
+      setSelectedPairs(allRows.slice(0, 5).map((r) => r.pairKey));
+      setSelectionInitialized(true);
+    }
+  }, [allRows, selectionInitialized]);
+
+  const filteredRows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return allRows;
+    return allRows.filter(
+      (r) =>
+        r.source.toLowerCase().includes(q) ||
+        r.target.toLowerCase().includes(q) ||
+        (r.targetTag || "").toLowerCase().includes(q)
+    );
+  }, [allRows, search]);
+
+  // Total costs series + summary deltas
+  const { totalChartData, latestTotal, prevDelta, prevDeltaPct, fullDelta, fullDeltaPct } =
+    useMemo(() => {
+      const rows: any[] = [["Date", "Total Cost"]];
+      const totals: number[] = [];
+
+      sortedDates.forEach((d) => {
+        const scoped = getScopedRecordsForDate(d);
+        const sum = Number(scoped.reduce((acc, r) => acc + r.value, 0).toFixed(2));
+        totals.push(sum);
+        rows.push([d, { v: sum, f: formatAmount(sum) }]);
+      });
+
+      const latest = totals.length > 0 ? totals[totals.length - 1] : null;
+      const prev = totals.length >= 2 ? totals[totals.length - 2] : null;
+      const first = totals.length >= 2 ? totals[0] : null;
+
+      const pDelta = latest != null && prev != null ? Number((latest - prev).toFixed(2)) : null;
+      const pPct = pDelta != null && prev != null && prev > 0 ? (pDelta / prev) * 100 : null;
+      const fDelta = latest != null && first != null ? Number((latest - first).toFixed(2)) : null;
+      const fPct = fDelta != null && first != null && first > 0 ? (fDelta / first) * 100 : null;
+
+      return {
+        totalChartData: rows,
+        latestTotal: latest,
+        prevDelta: pDelta,
+        prevDeltaPct: pPct,
+        fullDelta: fDelta,
+        fullDeltaPct: fPct,
+      };
+    }, [sortedDates, getScopedRecordsForDate]);
+
+  // By-Tag stacked chart data
+  const byTagChartData = useMemo(() => {
+    const tagTotals: Record<string, number> = {};
+    const perDateTag: Record<string, Record<string, number>> = {};
+
+    sortedDates.forEach((d) => {
+      const scoped = getScopedRecordsForDate(d);
+      perDateTag[d] = {};
+      scoped.forEach((r) => {
+        const tag = r.targetTag || "Untagged";
+        perDateTag[d][tag] = (perDateTag[d][tag] || 0) + r.value;
+        tagTotals[tag] = (tagTotals[tag] || 0) + r.value;
+      });
+    });
+
+    const tags = Object.keys(tagTotals).sort((a, b) => tagTotals[b] - tagTotals[a]);
+    if (tags.length === 0) return [];
+
+    const rows: any[] = [["Date", ...tags]];
+    sortedDates.forEach((d) => {
+      const row: any[] = [d];
+      tags.forEach((tag) => {
+        const val = Number((perDateTag[d][tag] || 0).toFixed(2));
+        row.push({ v: val, f: formatAmount(val) });
+      });
+      rows.push(row);
+    });
+    return rows;
+  }, [sortedDates, getScopedRecordsForDate]);
+
+  // Compare-transfers multi-line chart data
+  const compareChartData = useMemo(() => {
+    const activeRows = allRows.filter((r) => selectedPairs.includes(r.pairKey));
+    if (activeRows.length === 0 || sortedDates.length === 0) return [];
+
+    const headers = ["Date", ...activeRows.map((r) => `${r.source} → ${r.target}`)];
+    const rows: any[] = [headers];
+
+    sortedDates.forEach((d) => {
+      const row: any[] = [d];
+      activeRows.forEach((tr) => {
+        const cell = tr.valuesByDate[d];
+        if (cell != null) {
+          const val = Number(cell.value.toFixed(2));
+          row.push({ v: val, f: formatAmount(val) });
+        } else {
+          row.push(null);
+        }
+      });
+      rows.push(row);
+    });
+    return rows;
+  }, [allRows, selectedPairs, sortedDates]);
+
+  const togglePair = (pairKey: string) => {
+    setSelectedPairs((prev) =>
+      prev.includes(pairKey) ? prev.filter((k) => k !== pairKey) : [...prev, pairKey]
+    );
+  };
+
+  const renderDeltaBadge = (delta: number | null, pct: number | null) => {
+    if (delta == null) return <span className="pt-history-muted">—</span>;
+    const cls =
+      delta > 0
+        ? "pt-history-delta--up"
+        : delta < 0
+        ? "pt-history-delta--down"
+        : "pt-history-delta--flat";
+    return <span className={`pt-history-delta ${cls}`}>{formatDelta(delta, pct)}</span>;
+  };
+
+  const singleDate = sortedDates.length <= 1;
+
+  const baseChartOptions = {
+    backgroundColor: "transparent",
+    colors: CHART_COLORS,
+    chartArea: { left: 72, right: 24, top: 24, bottom: 56, width: "85%", height: "72%" },
+    legend: {
+      position: "bottom" as const,
+      textStyle: { color: "#4a4d68", fontSize: 12 },
+    },
+    hAxis: {
+      textStyle: { color: "#525670", fontSize: 11.5 },
+      gridlines: { color: "#f0f1f7" },
+    },
+    vAxis: {
+      minValue: 0,
+      textStyle: { color: "#525670", fontSize: 11.5 },
+      gridlines: { color: "#eef0f6" },
+    },
+    tooltip: {
+      textStyle: { fontSize: 12.5, color: "#1f2238" },
+    },
+  };
+
+  return (
+    <section className="pt-history-page" aria-label="Transfers History">
+      {/* Page Header */}
+      <div className="pt-history-header">
+        <div className="pt-history-header__left">
+          <h2 className="pt-history-header__title">Transfers History</h2>
+          <span className="pt-history-badge">
+            {sortedDates.length} {sortedDates.length === 1 ? "snapshot" : "snapshots"}
+          </span>
+        </div>
+
+        <button
+          type="button"
+          className="pt-btn pt-btn--primary"
+          onClick={generateSnapshot}
+          disabled={snapshotting}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+            <circle cx="12" cy="13" r="4" />
+          </svg>
+          {snapshotting ? "Generating..." : "Generate Snapshot"}
+        </button>
+      </div>
+
+      {/* Cost Changes Chart Card */}
+      <div className="pt-history-card">
+        <div className="pt-history-card__header">
+          <div>
+            <h3 className="pt-history-card__title">Cost Changes Over Time</h3>
+            <p className="pt-history-card__subtitle">
+              Track total monthly costs, tag categories, or individual transfers across snapshots
+            </p>
+          </div>
+
+          <div className="pt-history-controls">
+            <div className="pt-history-segmented" role="tablist" aria-label="Chart mode">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={chartMode === "total"}
+                className={`pt-history-seg-btn ${chartMode === "total" ? "is-active" : ""}`}
+                onClick={() => setChartMode("total")}
+              >
+                Total Costs
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={chartMode === "byTag"}
+                className={`pt-history-seg-btn ${chartMode === "byTag" ? "is-active" : ""}`}
+                onClick={() => setChartMode("byTag")}
+              >
+                By Tag
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={chartMode === "compare"}
+                className={`pt-history-seg-btn ${chartMode === "compare" ? "is-active" : ""}`}
+                onClick={() => setChartMode("compare")}
+              >
+                Compare ({selectedPairs.length})
+              </button>
             </div>
 
-            {transferHistoryView?.sort((a, b) => a.artificalKey < b.artificalKey ? -1 : 1)?.map(x =>
-
-                <div>{x.source} - {x.target}
-                    <table>
-                        <thead>
-                            <tr>
-                                {x.values.map((v) => {
-                                    return (
-                                        <td>{v.date?.toString().slice(0, 10)}</td>
-                                    )
-                                })}
-                            </tr>
-                        </thead>
-                        <tbody>
-
-                            <tr>
-                                {x.values.map(v =>
-                                    <td>{v.value}</td>
-                                )}
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-
-
+            {chartMode !== "compare" && (
+              <select
+                className="pt-history-select"
+                value={scopeMode}
+                onChange={(e) => setScopeMode(e.target.value)}
+                aria-label="Cost scope"
+              >
+                <option value="leaf">Final costs (Leaf)</option>
+                <option value="root">Root outflows</option>
+                {sourceNames.map((src) => (
+                  <option key={src} value={`source:${src}`}>
+                    Source: {src}
+                  </option>
+                ))}
+              </select>
             )}
-            <p>xxxx</p>
+          </div>
         </div>
-    )
+
+        {sortedDates.length > 0 && chartMode !== "compare" && (
+          <div className="pt-history-stats-bar">
+            <span className="pt-history-stat">
+              Latest ({sortedDates[sortedDates.length - 1]}):{" "}
+              <strong>{latestTotal != null ? formatAmount(latestTotal) : "—"}</strong>
+            </span>
+            {prevDelta != null && (
+              <span className="pt-history-stat">
+                vs prev: {renderDeltaBadge(prevDelta, prevDeltaPct)}
+              </span>
+            )}
+            {fullDelta != null && sortedDates.length > 2 && (
+              <span className="pt-history-stat">
+                vs {sortedDates[0]}: {renderDeltaBadge(fullDelta, fullDeltaPct)}
+              </span>
+            )}
+          </div>
+        )}
+
+        <div className="pt-history-chart-body">
+          {loading ? (
+            <div className="pt-history-state">Loading history...</div>
+          ) : sortedDates.length === 0 ? (
+            <div className="pt-history-state">
+              No history snapshots yet. Click <strong>Generate Snapshot</strong> to record today's
+              costs.
+            </div>
+          ) : chartMode === "total" ? (
+            <Chart
+              chartType={singleDate ? "ColumnChart" : "AreaChart"}
+              width="100%"
+              height="340px"
+              data={totalChartData}
+              options={{
+                ...baseChartOptions,
+                legend: { position: "none" },
+                areaOpacity: 0.16,
+                lineWidth: 3,
+                pointSize: 6,
+                curveType: "function",
+              }}
+            />
+          ) : chartMode === "byTag" ? (
+            byTagChartData.length <= 1 ? (
+              <div className="pt-history-state">No tagged cost data available for this scope.</div>
+            ) : (
+              <Chart
+                chartType={singleDate ? "ColumnChart" : "AreaChart"}
+                width="100%"
+                height="360px"
+                data={byTagChartData}
+                options={{
+                  ...baseChartOptions,
+                  isStacked: true,
+                  areaOpacity: 0.55,
+                  lineWidth: 2,
+                  pointSize: 4,
+                }}
+              />
+            )
+          ) : compareChartData.length <= 1 ? (
+            <div className="pt-history-state">
+              Select one or more transfers in the table below to compare their cost changes over
+              time.
+            </div>
+          ) : (
+            <Chart
+              chartType={singleDate ? "ColumnChart" : "LineChart"}
+              width="100%"
+              height="360px"
+              data={compareChartData}
+              options={{
+                ...baseChartOptions,
+                lineWidth: 2.5,
+                pointSize: 5,
+                interpolateNulls: true,
+              }}
+            />
+          )}
+        </div>
+      </div>
+
+      {/* History Matrix Table Card */}
+      <div className="pt-history-card">
+        <div className="pt-history-card__header">
+          <div>
+            <h3 className="pt-history-card__title">Snapshot Breakdown</h3>
+            <p className="pt-history-card__subtitle">
+              Check rows to compare them on the chart above
+            </p>
+          </div>
+
+          <div className="pt-history-table-controls">
+            <input
+              type="text"
+              className="pt-history-search"
+              placeholder="Filter source, target, tag..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              aria-label="Filter transfer history"
+            />
+            <button
+              type="button"
+              className="pt-history-mini-btn"
+              onClick={() => {
+                setSelectedPairs(allRows.slice(0, 5).map((r) => r.pairKey));
+                setChartMode("compare");
+              }}
+            >
+              Top 5
+            </button>
+            <button
+              type="button"
+              className="pt-history-mini-btn"
+              onClick={() => setSelectedPairs([])}
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+
+        {loading ? (
+          <div className="pt-history-state">Loading snapshots...</div>
+        ) : filteredRows.length === 0 ? (
+          <div className="pt-history-state">No matching transfer history entries.</div>
+        ) : (
+          <div className="pt-history-table-wrap">
+            <table className="pt-history-table">
+              <thead>
+                <tr>
+                  <th style={{ width: "36px" }} title="Compare on chart">
+                    ★
+                  </th>
+                  <th>Transfer</th>
+                  <th>Tag</th>
+                  {sortedDates.map((d) => (
+                    <th key={d} className="is-right">
+                      {d}
+                    </th>
+                  ))}
+                  <th className="is-right">Change (Δ)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredRows.map((row) => {
+                  const isSelected = selectedPairs.includes(row.pairKey);
+                  return (
+                    <tr
+                      key={row.pairKey}
+                      className={isSelected ? "is-selected" : ""}
+                    >
+                      <td>
+                        <input
+                          type="checkbox"
+                          className="pt-transfer-checkbox"
+                          checked={isSelected}
+                          onChange={() => {
+                            togglePair(row.pairKey);
+                            setChartMode("compare");
+                          }}
+                          aria-label={`Compare ${row.source} to ${row.target}`}
+                        />
+                      </td>
+                      <td>
+                        <span className="pt-history-pair">
+                          <span className="pt-history-source">{row.source}</span>
+                          <span className="pt-history-arrow">→</span>
+                          <span className="pt-history-target">{row.target}</span>
+                        </span>
+                      </td>
+                      <td>
+                        {row.targetTag ? (
+                          <span className="pt-history-tag">{row.targetTag}</span>
+                        ) : (
+                          <span className="pt-history-muted">—</span>
+                        )}
+                      </td>
+                      {sortedDates.map((d) => {
+                        const cell = row.valuesByDate[d];
+                        return (
+                          <td
+                            key={d}
+                            className="is-right"
+                            title={cell?.comment || undefined}
+                          >
+                            {cell != null ? (
+                              formatAmount(cell.value)
+                            ) : (
+                              <span className="pt-history-muted">—</span>
+                            )}
+                          </td>
+                        );
+                      })}
+                      <td className="is-right">{renderDeltaBadge(row.delta, row.deltaPct)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </section>
+  );
 }

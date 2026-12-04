@@ -1,13 +1,11 @@
-import Account from "./Account";
-
 export default interface TransferHistory {
-
   transferHistoryId: number | null;
-  date: Date | null;
+  date: Date | string | null;
   source: string | null;
   target: string | null;
-  value: string | null;
+  value: number | string | null;
   valueComment: string | null;
+  targetTag?: string | null;
 
-  artificalKey: string|null;
+  artificalKey?: string | null;
 }
