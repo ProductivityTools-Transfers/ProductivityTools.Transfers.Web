@@ -1,22 +1,13 @@
+import { getCurrentApiEnvironment } from "./Services/apiEnvironments";
+
 export const clientScope = "openid profile ProductivityTools.Meetings.API";
 
 export type Config = {
-  pathBase: string;
+  readonly pathBase: string;
 };
 
-const dev = {
-  //clientId:"devmeetingsweb",
-  pathBase: "https://localhost:7250",
-  //stsAuthority : 'https://identityserver.productivitytools.top:8010/',
-  //clientRoot : 'http://localhost:3000/',
+export const config: Config = {
+  get pathBase(): string {
+    return getCurrentApiEnvironment().apiUrl;
+  },
 };
-
-const prod = {
-  //clientId:"prodmeetingsweb",
-  pathBase: "https://transfers-api.productivitytools.top",
-  //stsAuthority : 'https://identityserver.productivitytools.top:8010/',
-  //clientRoot : 'https://meetingsweb.z13.web.core.windows.net/',
-};
-
-export const config: Config = process.env.NODE_ENV === "development" ? prod : prod;
-//export const config: Config = process.env.NODE_ENV === "development" ? dev: prod;

@@ -1,0 +1,339 @@
+.pt-sessionbar {
+  position: relative;
+  z-index: 120;
+  background-color: #f5f6f8;
+  border-bottom: 1px solid #e0e0e0;
+  padding: 2px 16px;
+  min-height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: #616161;
+  box-sizing: border-box;
+  text-align: left;
+}
+
+.pt-sessionbar--non-default {
+  background-color: #fffaf0;
+  border-bottom-color: #ffcc80;
+}
+
+.pt-sessionbar__group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.pt-sessionbar__env-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: #666;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.pt-sessionbar__env-select {
+  padding: 0 4px;
+  height: 19px;
+  font-size: 11px;
+  font-weight: 600;
+  font-family: inherit;
+  border-radius: 4px;
+  cursor: pointer;
+  border: 1px solid #cbd5e1;
+  background-color: #ffffff;
+  color: #4b4894;
+}
+
+.pt-sessionbar__env-select--non-default {
+  border-color: #ffb74d;
+  background-color: #fff3e0;
+  color: #e65100;
+}
+
+.pt-sessionbar__server-badge {
+  font-size: 11px;
+  color: #555;
+  background-color: #eef2f6;
+  border: 1px solid #d5dde5;
+  border-radius: 4px;
+  padding: 0 5px;
+  line-height: 17px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.pt-sessionbar__divider {
+  width: 1px;
+  height: 12px;
+  background-color: #d0d0d0;
+  margin: 0 4px;
+  flex-shrink: 0;
+}
+
+.pt-sessionbar__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: #4caf50;
+  flex-shrink: 0;
+}
+
+.pt-sessionbar__dot--offline {
+  background-color: #ed6c02;
+}
+
+.pt-sessionbar__dot--idle {
+  background-color: #9e9e9e;
+}
+
+.pt-sessionbar__text {
+  font-size: 11px;
+  color: #666;
+  white-space: nowrap;
+}
+
+.pt-sessionbar__text strong {
+  color: #444;
+  font-weight: 600;
+}
+
+.pt-sessionbar__status-trigger {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 5px;
+  border: none;
+  background: transparent;
+  border-radius: 3px;
+  cursor: pointer;
+  max-width: 400px;
+  font-family: inherit;
+  font-size: 11px;
+  transition: background-color 0.15s ease;
+}
+
+.pt-sessionbar__status-trigger:hover {
+  background-color: rgba(0, 0, 0, 0.05);
+}
+
+.pt-sessionbar__status-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pt-sessionbar__status--pending {
+  color: #1565c0;
+}
+
+.pt-sessionbar__status--success,
+.pt-sessionbar__status--info,
+.pt-sessionbar__status--idle {
+  color: #777;
+}
+
+.pt-sessionbar__status--error {
+  color: #c62828;
+}
+
+.pt-sessionbar__status--warn {
+  color: #e65100;
+}
+
+.pt-sessionbar__icon {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.pt-sessionbar__spinner {
+  width: 10px;
+  height: 10px;
+  border: 2px solid rgba(25, 118, 210, 0.25);
+  border-top-color: #1976d2;
+  border-radius: 50%;
+  flex-shrink: 0;
+  animation: pt-session-spin 0.8s linear infinite;
+}
+
+.pt-sessionbar__refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border: none;
+  background: transparent;
+  color: #777;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.pt-sessionbar__refresh-btn:hover:not(:disabled) {
+  color: #4b4894;
+  background-color: rgba(75, 72, 148, 0.08);
+}
+
+.pt-sessionbar__refresh-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.pt-sessionbar__spin {
+  animation: pt-session-spin 1s linear infinite;
+}
+
+@keyframes pt-session-spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+/* Debug History Popover */
+.pt-sessionbar__popover-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.pt-sessionbar__popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 520px;
+  max-width: calc(100vw - 24px);
+  max-height: 380px;
+  background-color: #ffffff;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.15);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  z-index: 200;
+}
+
+.pt-sessionbar__popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  background-color: #f5f6f8;
+  border-bottom: 1px solid #e0e0e0;
+}
+
+.pt-sessionbar__popover-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pt-sessionbar__popover-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #333;
+}
+
+.pt-sessionbar__popover-count {
+  font-size: 11px;
+  color: #888;
+}
+
+.pt-sessionbar__popover-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pt-sessionbar__popover-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border: none;
+  background: transparent;
+  color: #666;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.pt-sessionbar__popover-icon-btn:hover {
+  background-color: rgba(0, 0, 0, 0.06);
+  color: #222;
+}
+
+.pt-sessionbar__popover-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background-color: #fafafa;
+}
+
+.pt-sessionbar__popover-empty {
+  font-size: 12px;
+  color: #999;
+  padding: 16px;
+  text-align: center;
+}
+
+.pt-sessionbar__log-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  background-color: #ffffff;
+  border: 1px solid #eeeeee;
+  border-radius: 4px;
+  font-size: 11px;
+}
+
+.pt-sessionbar__log-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.pt-sessionbar__log-time {
+  font-size: 11px;
+  color: #888;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.pt-sessionbar__log-msg {
+  font-size: 11px;
+  color: #111;
+  word-break: break-word;
+}
+
+.pt-sessionbar__log-msg--error {
+  color: #d32f2f;
+}
+
+.pt-sessionbar__log-dur {
+  font-size: 10px;
+  color: #888;
+  flex-shrink: 0;
+  background-color: #f0f0f0;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-variant-numeric: tabular-nums;
+}

@@ -11,12 +11,14 @@ import { TransferEdit } from "./Components/TransferEdit";
 import { TopBar } from "./Components/TopBar";
 import Login from "./Session/Login";
 import { AuthProvider } from "./Session/AuthContext";
+import SessionBar from "./Session/SessionBar";
 
 function App() {
   return (
     <div className="App">
       <BrowserRouter>
         <AuthProvider>
+          <SessionBar />
           <TopBar />
           <Routes>
             <Route path="/Login" element={<Login />} />
