@@ -7,6 +7,7 @@ import "./TransfersHistoryTable.css";
 type ChartMode = "total" | "byTag" | "compare";
 type ScopeMode = "leaf" | "root" | string; // 'leaf', 'root', or 'source:<Name>'
 type DiffKind = "added" | "increased" | "decreased" | "removed";
+type InspectorTab = "diff" | "contents";
 
 interface NormalizedRecord {
   id: number;
@@ -91,6 +92,7 @@ export function TransfersHistoryTable() {
   const [diffFromDate, setDiffFromDate] = useState<string>("");
   const [diffToDate, setDiffToDate] = useState<string>("");
   const [diffInitialized, setDiffInitialized] = useState<boolean>(false);
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>("diff");
 
   const loadHistory = useCallback(async () => {
     setLoading(true);
@@ -423,6 +425,17 @@ export function TransfersHistoryTable() {
     };
   }, [diffFromDate, diffToDate, getScopedRecordsForDate]);
 
+  // All transfers inside the selected snapshot point (diffToDate) under current scope
+  const snapshotContents = useMemo(() => {
+    const activeDate = diffToDate || sortedDates[sortedDates.length - 1];
+    if (!activeDate) return { date: "", items: [], total: 0 };
+
+    const scoped = getScopedRecordsForDate(activeDate);
+    const items = [...scoped].sort((a, b) => b.value - a.value);
+    const total = Number(items.reduce((sum, r) => sum + r.value, 0).toFixed(2));
+    return { date: activeDate, items, total };
+  }, [diffToDate, sortedDates, getScopedRecordsForDate]);
+
   // By-Tag stacked chart data
   const byTagChartData = useMemo(() => {
     const tagTotals: Record<string, number> = {};
@@ -493,7 +506,8 @@ export function TransfersHistoryTable() {
             setDiffToDate(sortedDates[rowIdx]);
           } else if (rowIdx === 0) {
             setDiffFromDate(sortedDates[0]);
-            setDiffToDate(sortedDates[1]);
+            setDiffToDate(sortedDates[0]);
+            setInspectorTab("contents");
           }
         },
       },
@@ -730,45 +744,78 @@ export function TransfersHistoryTable() {
         </div>
       </div>
 
-      {/* What Changed (Snapshot Diff Inspector) */}
-      {!loading && sortedDates.length >= 2 && (
+      {/* Snapshot Inspector: What Changed (Diff) + All Items in Selected Point */}
+      {!loading && sortedDates.length >= 1 && (
         <div className="pt-history-card">
           <div className="pt-history-card__header">
             <div>
-              <h3 className="pt-history-card__title">What Changed</h3>
+              <h3 className="pt-history-card__title">
+                {inspectorTab === "diff"
+                  ? "What Changed"
+                  : `Snapshot Contents (${snapshotContents.date})`}
+              </h3>
               <p className="pt-history-card__subtitle">
-                Breakdown of added, removed, and changed transfers between two snapshots
+                {inspectorTab === "diff"
+                  ? "Breakdown of added, removed, and changed transfers between two snapshots"
+                  : "All transfers included in the selected chart point for the active scope"}
               </p>
             </div>
 
-            <div className="pt-diff-date-picker">
-              <select
-                className="pt-history-select"
-                value={diffFromDate}
-                onChange={(e) => setDiffFromDate(e.target.value)}
-                aria-label="Compare from date"
-              >
-                {sortedDates.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
-              <span className="pt-diff-date-arrow" aria-hidden="true">
-                →
-              </span>
-              <select
-                className="pt-history-select"
-                value={diffToDate}
-                onChange={(e) => setDiffToDate(e.target.value)}
-                aria-label="Compare to date"
-              >
-                {sortedDates.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
+            <div className="pt-history-controls">
+              <div className="pt-history-segmented" role="tablist" aria-label="Inspector view">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={inspectorTab === "diff"}
+                  className={`pt-history-seg-btn ${inspectorTab === "diff" ? "is-active" : ""}`}
+                  onClick={() => setInspectorTab("diff")}
+                >
+                  Changes ({diffSummary?.items.length ?? 0})
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={inspectorTab === "contents"}
+                  className={`pt-history-seg-btn ${inspectorTab === "contents" ? "is-active" : ""}`}
+                  onClick={() => setInspectorTab("contents")}
+                >
+                  In {snapshotContents.date} ({snapshotContents.items.length})
+                </button>
+              </div>
+
+              <div className="pt-diff-date-picker">
+                {inspectorTab === "diff" && (
+                  <>
+                    <select
+                      className="pt-history-select"
+                      value={diffFromDate}
+                      onChange={(e) => setDiffFromDate(e.target.value)}
+                      aria-label="Compare from date"
+                    >
+                      {sortedDates.map((d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="pt-diff-date-arrow" aria-hidden="true">
+                      →
+                    </span>
+                  </>
+                )}
+                <select
+                  className="pt-history-select"
+                  value={diffToDate || snapshotContents.date}
+                  onChange={(e) => setDiffToDate(e.target.value)}
+                  aria-label="Selected snapshot date"
+                >
+                  {sortedDates.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           </div>
 
@@ -807,7 +854,89 @@ export function TransfersHistoryTable() {
             </div>
           )}
 
-          {diffSummary && (
+          {inspectorTab === "contents" ? (
+            <>
+              <div className="pt-diff-bridge">
+                <span className="pt-diff-bridge__chip">
+                  Date: <strong>{snapshotContents.date}</strong>
+                </span>
+                <span className="pt-diff-bridge__chip">
+                  Transfers: <strong>{snapshotContents.items.length}</strong>
+                </span>
+                <span className="pt-diff-bridge__chip">
+                  Total: <strong>{formatAmount(snapshotContents.total)}</strong>
+                </span>
+              </div>
+
+              {snapshotContents.items.length === 0 ? (
+                <div className="pt-history-state">
+                  No transfers recorded for {snapshotContents.date} in the selected scope.
+                </div>
+              ) : (
+                <div className="pt-history-table-wrap">
+                  <table className="pt-history-table">
+                    <thead>
+                      <tr>
+                        <th>Transfer</th>
+                        <th>Tag</th>
+                        <th>Comment</th>
+                        <th className="is-right">Value</th>
+                        <th className="is-right" style={{ width: "84px" }}>
+                          Share
+                        </th>
+                        <th className="pt-diff-bar-cell">Weight</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {snapshotContents.items.map((item) => {
+                        const sharePct =
+                          snapshotContents.total > 0
+                            ? (item.value / snapshotContents.total) * 100
+                            : 0;
+                        return (
+                          <tr key={`${item.id}-${item.pairKey}`}>
+                            <td>
+                              <span className="pt-history-pair">
+                                <span className="pt-history-source">{item.source}</span>
+                                <span className="pt-history-arrow">→</span>
+                                <span className="pt-history-target">{item.target}</span>
+                              </span>
+                            </td>
+                            <td>
+                              {item.targetTag ? (
+                                <span className="pt-history-tag">{item.targetTag}</span>
+                              ) : (
+                                <span className="pt-history-muted">—</span>
+                              )}
+                            </td>
+                            <td>
+                              {item.valueComment ? (
+                                <span>{item.valueComment}</span>
+                              ) : (
+                                <span className="pt-history-muted">—</span>
+                              )}
+                            </td>
+                            <td className="is-right">
+                              <strong>{formatAmount(item.value)}</strong>
+                            </td>
+                            <td className="is-right">{sharePct.toFixed(1)}%</td>
+                            <td className="pt-diff-bar-cell">
+                              <div className="pt-diff-bar-track">
+                                <div
+                                  className="pt-diff-bar-fill pt-diff-bar-fill--share"
+                                  style={{ width: `${Math.max(4, Math.round(sharePct))}%` }}
+                                />
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
+          ) : diffSummary ? (
             <>
               <div className="pt-diff-bridge">
                 <span className="pt-diff-bridge__chip">
@@ -917,7 +1046,7 @@ export function TransfersHistoryTable() {
                 </div>
               )}
             </>
-          )}
+          ) : null}
         </div>
       )}
 

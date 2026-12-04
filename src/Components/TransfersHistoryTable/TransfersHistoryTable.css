@@ -443,6 +443,10 @@
   background-color: #16a34a;
 }
 
+.pt-diff-bar-fill--share {
+  background-color: #4b4894;
+}
+
 .pt-history-table thead th.is-right,
 .pt-history-table tbody td.is-right {
   text-align: right;
