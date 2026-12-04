@@ -1,0 +1,25 @@
+.pt-home-page {
+  max-width: 1160px;
+  margin: 0 auto 24px auto;
+  padding: 0 20px;
+  box-sizing: border-box;
+}
+
+.pt-home-levels {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.pt-home-loading {
+  padding: 48px 20px;
+  text-align: center;
+  color: #6b7280;
+  font-size: 14px;
+}
+
+@media (max-width: 768px) {
+  .pt-home-page {
+    padding: 0 12px;
+  }
+}

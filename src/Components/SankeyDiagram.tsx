@@ -5,6 +5,7 @@ import "./SankeyDiagram.css";
 
 interface SankeyDiagramProps {
   transferList: TransferGroup[];
+  checkedMap?: Record<number, boolean>;
 }
 
 const SANKEY_COLORS = [
@@ -29,7 +30,7 @@ function formatAmount(value: number): string {
   });
 }
 
-export const SankeyDiagram: React.FC<SankeyDiagramProps> = ({ transferList }) => {
+export const SankeyDiagram: React.FC<SankeyDiagramProps> = ({ transferList, checkedMap }) => {
   const { data, flowCount, accountCount, totalFlow, chartHeight } = useMemo(() => {
     const links: Record<string, number> = {};
     const sources = new Set<string>();
@@ -38,6 +39,13 @@ export const SankeyDiagram: React.FC<SankeyDiagramProps> = ({ transferList }) =>
 
     transferList.forEach((group) => {
       group.group.forEach((transfer) => {
+        if (
+          checkedMap &&
+          transfer.transferId != null &&
+          checkedMap[transfer.transferId] === false
+        ) {
+          return;
+        }
         const sourceName = transfer.source?.name || `Account ${transfer.sourceId}`;
         const targetName = transfer.target?.name || `Account ${transfer.targetId}`;
 
@@ -75,7 +83,7 @@ export const SankeyDiagram: React.FC<SankeyDiagramProps> = ({ transferList }) =>
       totalFlow: sum,
       chartHeight: computedHeight,
     };
-  }, [transferList]);
+  }, [transferList, checkedMap]);
 
   const options = useMemo(
     () => ({

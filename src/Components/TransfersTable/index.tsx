@@ -1,35 +1,43 @@
-import React, { useState, useEffect, useContext } from "react";
+import React from "react";
 import * as api from "../../Services/apiService";
 import Transfer from "../../Objects/Transfer";
 import { Link } from "react-router-dom";
-import { confirmAlert } from 'react-confirm-alert'; // Import
-import 'react-confirm-alert/src/react-confirm-alert.css'; // Import css
+import { confirmAlert } from "react-confirm-alert";
+import "react-confirm-alert/src/react-confirm-alert.css";
+import "./TransfersTable.css";
 
+function formatAmount(value: number): string {
+  return value.toLocaleString("pl-PL", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
 
 export function TransfersTable({
+  levelIndex,
   sourceId,
   transferList,
+  checkedMap,
+  expandedSourceIds,
+  onToggleCheckbox,
+  onToggleAll,
   drillDown,
   clearChilds,
+  onCloseLevel,
+  onDeleted,
 }: {
+  levelIndex: number;
   sourceId: number | null;
   transferList: Transfer[] | undefined;
+  checkedMap: Record<number, boolean>;
+  expandedSourceIds: Set<number | null>;
+  onToggleCheckbox: (transferId: number | null) => void;
+  onToggleAll: (transfers: Transfer[] | undefined, nextState: boolean) => void;
   drillDown: (arg: number | null) => void;
   clearChilds: (arg: number | null) => void;
+  onCloseLevel?: (arg: number | null) => void;
+  onDeleted?: (transferId: number) => void;
 }) {
-  console.log("key");
-  console.log(sourceId);
-
-  const [checkedMap, setCheckedMap] = useState<{ [key: number]: boolean }>({});
-
-  const toggleCheckbox = (transferId: number | null) => {
-    if (transferId == null) return;
-    setCheckedMap((prev) => ({
-      ...prev,
-      [transferId]: !(prev[transferId] ?? true),
-    }));
-  };
-
   const isChecked = (transfer: Transfer) => {
     if (transfer.transferId == null) return true;
     return checkedMap[transfer.transferId] ?? true;
@@ -40,136 +48,211 @@ export function TransfersTable({
     transferList.length > 0 &&
     transferList.every((x) => isChecked(x));
 
-  const toggleAll = () => {
-    const nextState = !allChecked;
-    const newCheckedMap: { [key: number]: boolean } = {};
-    transferList?.forEach((x) => {
-      if (x.transferId != null) {
-        newCheckedMap[x.transferId] = nextState;
-      }
-    });
-    setCheckedMap(newCheckedMap);
-  };
+  const checkedSum = (transferList || [])
+    .filter((x) => isChecked(x))
+    .reduce((acc: number, obj: Transfer) => acc + obj.value, 0);
+
+  const levelTitle =
+    transferList && transferList.length > 0 && transferList[0].source?.name
+      ? transferList[0].source.name
+      : sourceId == null
+      ? "Root Transfers"
+      : `Account #${sourceId}`;
 
   const transferDelete = (transferId: number) => {
     confirmAlert({
-      title: 'Confirm to submit',
-      message: 'Are you sure to do this.',
+      title: "Delete transfer",
+      message: "Are you sure you want to delete this transfer?",
       buttons: [
         {
-          label: 'Yes',
-          onClick: () => {
-            alert('Click Yes')
-            api.transferDelete(transferId)
-          }
+          label: "Yes",
+          onClick: async () => {
+            await api.transferDelete(transferId);
+            if (onDeleted) {
+              onDeleted(transferId);
+            }
+          },
         },
         {
-          label: 'No',
-          onClick: () => alert('Click No')
-        }
-      ]
+          label: "No",
+          onClick: () => {},
+        },
+      ],
     });
-  }
+  };
 
   const getPillow = (transfer: Transfer) => {
-    if (transfer.target !=undefined && transfer.target.pillow !=undefined) {
+    if (transfer.target !== undefined && transfer.target !== null && transfer.target.pillow !== undefined && transfer.target.pillow !== null) {
       return (
-        <label title="Pillow">
-           <span>({transfer.target?.pillow}</span>)
-      </label>
-      )
-      return ;
+        <span className="pt-transfer-pillow" title="Pillow">
+          ({transfer.target.pillow})
+        </span>
+      );
     }
-    else {
-      return "";
-    }
-  }
+    return null;
+  };
 
   return (
-    <table className="pw">
-      <thead>
-        <tr>
-          <th style={{ width: "40px" }}>
-            <input
-              type="checkbox"
-              checked={allChecked}
-              onChange={toggleAll}
-            />
-          </th>
-          <th style={{ width: "100px" }}>TransferId</th>
-          <th style={{ width: "200px" }}>Source</th>
-          <th style={{ width: "250px" }}>Target</th>
-          <th style={{ width: "200px" }}>TargetTag</th>
-          <th style={{ width: "100px" }}>Value</th>
-          <th style={{ width: "100px" }}>TransferDay</th>
-          <th style={{ width: "100px" }}>Action</th>
-          <th style={{ width: "200px" }}>Child transfers</th>
-        </tr>
-      </thead>
-      <tbody>
-        {transferList?.map((x) => {
-          return (
-            <tr key={x.transferId}>
-              <td>
+    <div className="pt-level-card">
+      <div className="pt-level-card__header">
+        <div className="pt-level-card__header-left">
+          <span className="pt-level-badge">Level {levelIndex + 1}</span>
+          <span className="pt-level-title">{levelTitle}</span>
+          <span className="pt-level-count">({transferList?.length ?? 0})</span>
+        </div>
+
+        <div className="pt-level-card__header-right">
+          <span className="pt-level-sum">
+            Selected: <strong>{formatAmount(checkedSum)}</strong>
+          </span>
+
+          {levelIndex > 0 && onCloseLevel ? (
+            <button
+              type="button"
+              className="pt-level-clear-btn"
+              onClick={() => onCloseLevel(sourceId)}
+            >
+              Close ✕
+            </button>
+          ) : (
+            expandedSourceIds.size > 1 && (
+              <button
+                type="button"
+                className="pt-level-clear-btn"
+                onClick={() => clearChilds(sourceId)}
+              >
+                Clear childs
+              </button>
+            )
+          )}
+        </div>
+      </div>
+
+      <div className="pt-level-table-wrap">
+        <table className="pw pt-transfers-table">
+          <thead>
+            <tr>
+              <th style={{ width: "38px" }}>
                 <input
                   type="checkbox"
-                  checked={isChecked(x)}
-                  onChange={() => toggleCheckbox(x.transferId)}
+                  className="pt-transfer-checkbox"
+                  checked={allChecked}
+                  onChange={() => onToggleAll(transferList, !allChecked)}
+                  aria-label="Toggle all transfers in level"
                 />
-              </td>
-              <td>{x.transferId}</td>
-              <td>{x.source?.name} {x.sourceId}</td>
-              <td>{x.target?.name} {getPillow(x)}</td>
-              <td>{x.targetTag}</td>
-              <td className="right">
-                {x.valueComment ? (
-                  <label title={x.valueComment}>
-                    <img height="15px" src="icons/i.png"></img>
-                  </label>
-                ) : (
-                  <span></span>
-                )}{" "}
-                {x.value.toFixed(2)}
-              </td>
-              <td>{x.transferDay}</td>
-              <td>
-                <Link
-                  to={{
-                    pathname: "/TransferEdit",
-                    search: "?transferId=" + x.transferId,
-                  }}
-                >
-                  Edit
-                </Link>
-                <button onClick={() => transferDelete(x?.transferId ?? 0)}>Delete</button>
-              </td>
-              <td>
-                <button onClick={() => drillDown(x.targetId)}>{x.childTransfers}</button>
-              </td>
+              </th>
+              <th style={{ width: "76px" }}>ID</th>
+              <th>Source</th>
+              <th>Target</th>
+              <th>TargetTag</th>
+              <th className="is-right" style={{ width: "130px" }}>
+                Value
+              </th>
+              <th className="is-center" style={{ width: "72px" }}>
+                Day
+              </th>
+              <th style={{ width: "126px" }}>Action</th>
+              <th className="is-center" style={{ width: "110px" }}>
+                Children
+              </th>
             </tr>
-          );
-        })}
-        <tr>
-          <td></td>
-          <td></td>
-          <td></td>
-          <td></td>
-          <td></td>
-          <td className="right">
-            {transferList
-              ?.filter((x) => isChecked(x))
-              .reduce((accumualtor: number, object: Transfer) => {
-                return accumualtor + object.value;
-              }, 0)
-              .toFixed(2)}
-          </td>
-          <td></td>
-          <td></td>
-          <td>
-            <button onClick={() => clearChilds(sourceId)}>Clear childs</button>
-          </td>
-        </tr>
-      </tbody>
-    </table >
+          </thead>
+          <tbody>
+            {transferList?.map((x) => {
+              const checked = isChecked(x);
+              const isExpanded = x.targetId != null && expandedSourceIds.has(x.targetId);
+              const hasChildren = (x.childTransfers ?? 0) > 0;
+
+              return (
+                <tr key={x.transferId} className={checked ? "" : "is-unchecked"}>
+                  <td>
+                    <input
+                      type="checkbox"
+                      className="pt-transfer-checkbox"
+                      checked={checked}
+                      onChange={() => onToggleCheckbox(x.transferId)}
+                      aria-label={`Select transfer ${x.transferId}`}
+                    />
+                  </td>
+                  <td>
+                    <span className="pt-transfer-id">#{x.transferId}</span>
+                  </td>
+                  <td>
+                    {x.source?.name}
+                    {x.sourceId != null && (
+                      <span className="pt-transfer-source-id">#{x.sourceId}</span>
+                    )}
+                  </td>
+                  <td>
+                    <span className="pt-transfer-target">{x.target?.name}</span>
+                    {getPillow(x)}
+                  </td>
+                  <td>
+                    {x.targetTag ? (
+                      <span className="pt-transfer-tag">{x.targetTag}</span>
+                    ) : (
+                      ""
+                    )}
+                  </td>
+                  <td className="is-right">
+                    <span className="pt-transfer-value">
+                      {x.valueComment && (
+                        <span className="pt-transfer-info" title={x.valueComment}>
+                          i
+                        </span>
+                      )}
+                      {formatAmount(x.value)}
+                    </span>
+                  </td>
+                  <td className="is-center">{x.transferDay}</td>
+                  <td>
+                    <div className="pt-transfer-actions">
+                      <Link
+                        className="pt-transfer-btn pt-transfer-btn--edit"
+                        to={{
+                          pathname: "/TransferEdit",
+                          search: "?transferId=" + x.transferId,
+                        }}
+                      >
+                        Edit
+                      </Link>
+                      <button
+                        type="button"
+                        className="pt-transfer-btn pt-transfer-btn--delete"
+                        onClick={() => transferDelete(x?.transferId ?? 0)}
+                      >
+                        Del
+                      </button>
+                    </div>
+                  </td>
+                  <td className="is-center">
+                    {hasChildren ? (
+                      <button
+                        type="button"
+                        className={`pt-transfer-children-btn ${isExpanded ? "is-expanded" : ""}`}
+                        onClick={() => drillDown(x.targetId)}
+                        title={isExpanded ? "Hide child transfers" : "Show child transfers"}
+                      >
+                        <span>{x.childTransfers}</span>
+                        <span aria-hidden="true">{isExpanded ? "▾" : "▸"}</span>
+                      </button>
+                    ) : (
+                      <span className="pt-transfer-children-zero">0</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colSpan={5}>Selected sum ({levelTitle})</td>
+              <td className="is-right">{formatAmount(checkedSum)}</td>
+              <td colSpan={3} />
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
   );
 }
