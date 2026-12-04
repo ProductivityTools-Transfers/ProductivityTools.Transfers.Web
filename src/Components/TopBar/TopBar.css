@@ -9,9 +9,9 @@
 }
 
 .pt-topbar__inner {
-  max-width: 1360px;
-  margin: 0 auto;
-  padding: 10px 20px;
+  width: 100%;
+  padding: 10px 24px;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -22,8 +22,16 @@
 .pt-topbar__left {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
+  flex-wrap: wrap;
   min-width: 0;
+}
+
+.pt-topbar__divider {
+  width: 1px;
+  height: 22px;
+  background-color: #e2e4f0;
+  flex-shrink: 0;
 }
 
 .pt-topbar__brand {
