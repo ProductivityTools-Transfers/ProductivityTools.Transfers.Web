@@ -132,7 +132,7 @@ export function TransfersTable({
         <table className="pw pt-transfers-table">
           <thead>
             <tr>
-              <th style={{ width: "38px" }}>
+              <th style={{ width: "36px" }}>
                 <input
                   type="checkbox"
                   className="pt-transfer-checkbox"
@@ -141,18 +141,18 @@ export function TransfersTable({
                   aria-label="Toggle all transfers in level"
                 />
               </th>
-              <th style={{ width: "76px" }}>ID</th>
-              <th>Source</th>
-              <th>Target</th>
+              <th style={{ width: "58px" }}>ID</th>
+              <th style={{ minWidth: "200px" }}>Source</th>
+              <th style={{ minWidth: "240px" }}>Target</th>
               <th>TargetTag</th>
-              <th className="is-right" style={{ width: "130px" }}>
+              <th className="is-right" style={{ width: "112px" }}>
                 Value
               </th>
-              <th className="is-center" style={{ width: "72px" }}>
+              <th className="is-center" style={{ width: "56px" }}>
                 Day
               </th>
-              <th style={{ width: "126px" }}>Action</th>
-              <th className="is-center" style={{ width: "110px" }}>
+              <th style={{ width: "112px" }}>Action</th>
+              <th className="is-center" style={{ width: "88px" }}>
                 Children
               </th>
             </tr>
@@ -177,13 +177,13 @@ export function TransfersTable({
                   <td>
                     <span className="pt-transfer-id">#{x.transferId}</span>
                   </td>
-                  <td>
+                  <td className="pt-transfer-nowrap">
                     {x.source?.name}
                     {x.sourceId != null && (
                       <span className="pt-transfer-source-id">#{x.sourceId}</span>
                     )}
                   </td>
-                  <td>
+                  <td className="pt-transfer-nowrap">
                     <span className="pt-transfer-target">{x.target?.name}</span>
                     {getPillow(x)}
                   </td>

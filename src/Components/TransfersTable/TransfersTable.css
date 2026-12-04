@@ -182,6 +182,10 @@ table.pw.pt-transfers-table tfoot td {
   margin-left: 4px;
 }
 
+.pt-transfer-nowrap {
+  white-space: nowrap;
+}
+
 .pt-transfer-target {
   font-weight: 600;
   color: #1f2238;
