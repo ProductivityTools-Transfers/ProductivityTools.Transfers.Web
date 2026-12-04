@@ -6,6 +6,8 @@ export default interface TransferHistory {
   value: number | string | null;
   valueComment: string | null;
   targetTag?: string | null;
+  sourceType?: string | null;
+  targetType?: string | null;
 
   artificalKey?: string | null;
 }

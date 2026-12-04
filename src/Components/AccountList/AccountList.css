@@ -234,6 +234,61 @@
   white-space: nowrap;
 }
 
+.pt-accounts-type-select {
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid #d8dbe8;
+  background-color: #ffffff;
+  color: #464963;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
+}
+
+.pt-accounts-type-select:focus {
+  border-color: #4b4894;
+  box-shadow: 0 0 0 2px rgba(75, 72, 148, 0.18);
+}
+
+.pt-accounts-type-select--income {
+  background-color: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #15803d;
+}
+
+.pt-accounts-type-select--proxy {
+  background-color: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #475569;
+}
+
+.pt-accounts-type-select--cost {
+  background-color: #fef2f2;
+  border-color: #fecaca;
+  color: #b91c1c;
+}
+
+.pt-accounts-type-select--savings {
+  background-color: #ecebf8;
+  border-color: #c7c4ec;
+  color: #4b4894;
+}
+
+.pt-accounts-type-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pt-accounts-type-saved {
+  font-size: 11px;
+  color: #15803d;
+  font-weight: 600;
+}
+
 .pt-accounts-muted {
   color: #9ca3af;
 }

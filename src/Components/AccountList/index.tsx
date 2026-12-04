@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import * as api from "../../Services/apiService";
 import Account from "../../Objects/Account";
+import { ACCOUNT_TYPES } from "../../Objects/AccountTypes";
 import "./AccountList.css";
 
 type SortKey = "accountId" | "name" | "pillow" | "type";
@@ -22,6 +23,8 @@ export function AccountList() {
   const [sortKey, setSortKey] = useState<SortKey>("name");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
   const [copiedId, setCopiedId] = useState<number | null>(null);
+  const [savingTypeId, setSavingTypeId] = useState<number | null>(null);
+  const [savedTypeId, setSavedTypeId] = useState<number | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -64,6 +67,30 @@ export function AccountList() {
       }, 1600);
     } catch (err) {
       console.warn("Clipboard copy failed:", err);
+    }
+  };
+
+  const handleTypeChange = async (account: Account, nextType: string) => {
+    if (account.accountId == null) return;
+    const prevType = account.type;
+    const updated: Account = { ...account, type: nextType || null };
+    setAccountList((prev) =>
+      prev.map((a) => (a.accountId === account.accountId ? updated : a))
+    );
+    setSavingTypeId(account.accountId);
+    try {
+      await api.addAccount(updated);
+      setSavedTypeId(account.accountId);
+      setTimeout(() => {
+        setSavedTypeId((prev) => (prev === account.accountId ? null : prev));
+      }, 1400);
+    } catch (err) {
+      console.error("Failed to update account type:", err);
+      setAccountList((prev) =>
+        prev.map((a) => (a.accountId === account.accountId ? { ...a, type: prevType } : a))
+      );
+    } finally {
+      setSavingTypeId((prev) => (prev === account.accountId ? null : prev));
     }
   };
 
@@ -267,11 +294,34 @@ export function AccountList() {
                         </span>
                       </td>
                       <td>
-                        {x.type ? (
-                          <span className="pt-accounts-type-badge">{x.type}</span>
-                        ) : (
-                          <span className="pt-accounts-muted">—</span>
-                        )}
+                        <div className="pt-accounts-type-cell">
+                          <select
+                            className={`pt-accounts-type-select ${
+                              x.type
+                                ? `pt-accounts-type-select--${x.type.toLowerCase()}`
+                                : ""
+                            }`}
+                            value={x.type || ""}
+                            disabled={savingTypeId === x.accountId}
+                            onChange={(e) => handleTypeChange(x, e.target.value)}
+                            aria-label={`Account type for ${x.name || x.accountId}`}
+                          >
+                            <option value="">— None —</option>
+                            {ACCOUNT_TYPES.map((t) => (
+                              <option key={t} value={t}>
+                                {t}
+                              </option>
+                            ))}
+                            {x.type && !ACCOUNT_TYPES.includes(x.type as any) && (
+                              <option value={x.type}>{x.type}</option>
+                            )}
+                          </select>
+                          {savedTypeId === x.accountId && (
+                            <span className="pt-accounts-type-saved" aria-live="polite">
+                              ✓
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td>
                         {x.number ? (

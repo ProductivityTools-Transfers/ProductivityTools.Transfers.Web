@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useContext, Dispatch } from "react";
+import React, { useState, useEffect } from "react";
 import * as api from "../../Services/apiService";
 import Account from "../../Objects/Account";
-import { Navigate } from "react-router-dom";
+import { ACCOUNT_TYPES } from "../../Objects/AccountTypes";
 import { useNavigate } from "react-router-dom";
 import useQuery from "../../Tools/NavigationExtensions";
 
@@ -48,7 +48,18 @@ export function AccountEdit() {
       <br />
       Pillow: <input name="pillow" value={account?.pillow || ""} onChange={changeState}></input>
       <br />
-      Type: <input name="type" value={account?.type || ""} onChange={changeState}></input>
+      Type:{" "}
+      <select name="type" value={account?.type || ""} onChange={changeState}>
+        <option value="">— Select type —</option>
+        {ACCOUNT_TYPES.map((t) => (
+          <option key={t} value={t}>
+            {t}
+          </option>
+        ))}
+        {account?.type && !ACCOUNT_TYPES.includes(account.type as any) && (
+          <option value={account.type}>{account.type}</option>
+        )}
+      </select>
       <br />
       Number: <input name="number" value={account?.number || ""} onChange={changeState}></input>
       <br />

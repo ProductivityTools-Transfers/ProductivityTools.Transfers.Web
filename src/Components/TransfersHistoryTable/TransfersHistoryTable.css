@@ -447,6 +447,30 @@
   background-color: #4b4894;
 }
 
+.pt-history-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background-color: #f4f4fb;
+  border: 1px solid #dcdaf2;
+  font-size: 12.5px;
+  color: #3a3d56;
+}
+
+.pt-history-hint a {
+  color: #4b4894;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.pt-history-hint a:hover {
+  text-decoration: underline;
+}
+
 .pt-history-table thead th.is-right,
 .pt-history-table tbody td.is-right {
   text-align: right;

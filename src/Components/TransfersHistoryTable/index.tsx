@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { Chart } from "react-google-charts";
+import Account from "../../Objects/Account";
 import TransferHistory from "../../Objects/TransferHistory";
 import * as api from "../../Services/apiService";
 import "./TransfersHistoryTable.css";
 
-type ChartMode = "total" | "byTag" | "compare";
-type ScopeMode = "leaf" | "root" | string; // 'leaf', 'root', or 'source:<Name>'
+type ChartMode = "overview" | "total" | "byTag" | "compare";
+type ScopeMode = "type:Cost" | "type:Income" | "type:Savings" | "type:Proxy" | "leaf" | "root" | string;
 type DiffKind = "added" | "increased" | "decreased" | "removed";
 type InspectorTab = "diff" | "contents";
 
@@ -18,6 +20,8 @@ interface NormalizedRecord {
   value: number;
   valueComment: string | null;
   targetTag: string | null;
+  sourceType: string | null;
+  targetType: string | null;
 }
 
 interface TransferRow {
@@ -82,10 +86,12 @@ function formatDelta(delta: number | null, pct: number | null): string {
 
 export function TransfersHistoryTable() {
   const [rawHistory, setRawHistory] = useState<TransferHistory[]>([]);
+  const [accountTypeMap, setAccountTypeMap] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState<boolean>(true);
   const [snapshotting, setSnapshotting] = useState<boolean>(false);
   const [chartMode, setChartMode] = useState<ChartMode>("total");
-  const [scopeMode, setScopeMode] = useState<ScopeMode>("leaf");
+  const [scopeMode, setScopeMode] = useState<ScopeMode>("type:Cost");
+  const [scopeInitialized, setScopeInitialized] = useState<boolean>(false);
   const [search, setSearch] = useState<string>("");
   const [selectedPairs, setSelectedPairs] = useState<string[]>([]);
   const [selectionInitialized, setSelectionInitialized] = useState<boolean>(false);
@@ -97,8 +103,20 @@ export function TransfersHistoryTable() {
   const loadHistory = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await api.getTransfersHistory();
-      setRawHistory(Array.isArray(data) ? data : []);
+      const [historyData, accountsData] = await Promise.all([
+        api.getTransfersHistory(),
+        api.getAccounts().catch(() => [] as Account[]),
+      ]);
+      setRawHistory(Array.isArray(historyData) ? historyData : []);
+      if (Array.isArray(accountsData)) {
+        const map: Record<string, string> = {};
+        accountsData.forEach((acc: Account) => {
+          if (acc.name && acc.type) {
+            map[acc.name] = acc.type.trim();
+          }
+        });
+        setAccountTypeMap(map);
+      }
     } catch (err) {
       console.error("Failed to fetch transfer history:", err);
     } finally {
@@ -142,6 +160,8 @@ export function TransfersHistoryTable() {
         value: numericValue,
         valueComment: item.valueComment || null,
         targetTag: item.targetTag ? item.targetTag.trim() || null : null,
+        sourceType: (item.sourceType && item.sourceType.trim()) || accountTypeMap[item.source] || null,
+        targetType: (item.targetType && item.targetType.trim()) || accountTypeMap[item.target] || null,
       };
       normalized.push(rec);
       dateSet.add(dateKey);
@@ -159,12 +179,41 @@ export function TransfersHistoryTable() {
       sourceNames: sources,
       recordsByDate: byDate,
     };
-  }, [rawHistory]);
+  }, [rawHistory, accountTypeMap]);
+
+  const hasCostType = useMemo(
+    () => records.some((r) => r.targetType?.toLowerCase() === "cost"),
+    [records]
+  );
+
+  // If no accounts are classified as Cost yet, fall back cleanly to leaf auto-detection
+  useEffect(() => {
+    if (!scopeInitialized && records.length > 0) {
+      if (!hasCostType) {
+        setScopeMode("leaf");
+      } else {
+        setScopeMode("type:Cost");
+      }
+      setScopeInitialized(true);
+    }
+  }, [scopeInitialized, records.length, hasCostType]);
 
   // Filter records of a given snapshot date according to selected scope (avoiding double counting)
   const getScopedRecordsForDate = useCallback(
     (dateKey: string): NormalizedRecord[] => {
       const dayRecords = recordsByDate[dateKey] || [];
+      if (scopeMode === "type:Cost") {
+        return dayRecords.filter((r) => r.targetType?.toLowerCase() === "cost");
+      }
+      if (scopeMode === "type:Income") {
+        return dayRecords.filter((r) => r.sourceType?.toLowerCase() === "income");
+      }
+      if (scopeMode === "type:Savings") {
+        return dayRecords.filter((r) => r.targetType?.toLowerCase() === "savings");
+      }
+      if (scopeMode === "type:Proxy") {
+        return dayRecords.filter((r) => r.targetType?.toLowerCase() === "proxy");
+      }
       if (scopeMode.startsWith("source:")) {
         const src = scopeMode.slice("source:".length);
         return dayRecords.filter((r) => r.source === src);
@@ -178,7 +227,7 @@ export function TransfersHistoryTable() {
         return rootRecords.length > 0 ? rootRecords : dayRecords;
       }
 
-      // Default: 'leaf' (final expenses — targets that do not forward money further)
+      // 'leaf' (auto-detected final expenses — targets that do not forward money further)
       const leafRecords = dayRecords.filter((r) => !daySources.has(r.target));
       return leafRecords.length > 0 ? leafRecords : dayRecords;
     },
@@ -436,6 +485,40 @@ export function TransfersHistoryTable() {
     return { date: activeDate, items, total };
   }, [diffToDate, sortedDates, getScopedRecordsForDate]);
 
+  // Overview 3-series chart: Income vs Costs vs Savings
+  const overviewChartData = useMemo(() => {
+    if (sortedDates.length === 0) return [];
+    const rows: any[] = [["Date", "Income", "Costs", "Savings"]];
+    sortedDates.forEach((d) => {
+      const dayRecords = recordsByDate[d] || [];
+      const income = Number(
+        dayRecords
+          .filter((r) => r.sourceType?.toLowerCase() === "income")
+          .reduce((s, r) => s + r.value, 0)
+          .toFixed(2)
+      );
+      const costs = Number(
+        dayRecords
+          .filter((r) => r.targetType?.toLowerCase() === "cost")
+          .reduce((s, r) => s + r.value, 0)
+          .toFixed(2)
+      );
+      const savings = Number(
+        dayRecords
+          .filter((r) => r.targetType?.toLowerCase() === "savings")
+          .reduce((s, r) => s + r.value, 0)
+          .toFixed(2)
+      );
+      rows.push([
+        d,
+        { v: income, f: formatAmount(income) },
+        { v: costs, f: formatAmount(costs) },
+        { v: savings, f: formatAmount(savings) },
+      ]);
+    });
+    return rows;
+  }, [sortedDates, recordsByDate]);
+
   // By-Tag stacked chart data
   const byTagChartData = useMemo(() => {
     const tagTotals: Record<string, number> = {};
@@ -599,6 +682,18 @@ export function TransfersHistoryTable() {
         </button>
       </div>
 
+      {/* Classification hint if no accounts are marked as Cost yet */}
+      {!loading && records.length > 0 && !hasCostType && (
+        <div className="pt-history-hint">
+          <span>
+            Tip: Classify your accounts as <strong>Income</strong>, <strong>Proxy</strong>,{" "}
+            <strong>Cost</strong>, or <strong>Savings</strong> to exclude proxy transfers and
+            savings from cost charts.
+          </span>
+          <Link to="/AccountList">Classify Accounts →</Link>
+        </div>
+      )}
+
       {/* Cost Changes Chart Card */}
       <div className="pt-history-card">
         <div className="pt-history-card__header">
@@ -614,11 +709,20 @@ export function TransfersHistoryTable() {
               <button
                 type="button"
                 role="tab"
+                aria-selected={chartMode === "overview"}
+                className={`pt-history-seg-btn ${chartMode === "overview" ? "is-active" : ""}`}
+                onClick={() => setChartMode("overview")}
+              >
+                Income vs Costs
+              </button>
+              <button
+                type="button"
+                role="tab"
                 aria-selected={chartMode === "total"}
                 className={`pt-history-seg-btn ${chartMode === "total" ? "is-active" : ""}`}
                 onClick={() => setChartMode("total")}
               >
-                Total Costs
+                Total
               </button>
               <button
                 type="button"
@@ -640,26 +744,36 @@ export function TransfersHistoryTable() {
               </button>
             </div>
 
-            {chartMode !== "compare" && (
+            {chartMode !== "compare" && chartMode !== "overview" && (
               <select
                 className="pt-history-select"
                 value={scopeMode}
                 onChange={(e) => setScopeMode(e.target.value)}
                 aria-label="Cost scope"
               >
-                <option value="leaf">Final costs (Leaf)</option>
-                <option value="root">Root outflows</option>
-                {sourceNames.map((src) => (
-                  <option key={src} value={`source:${src}`}>
-                    Source: {src}
-                  </option>
-                ))}
+                <optgroup label="By Account Type">
+                  <option value="type:Cost">Costs (Target = Cost)</option>
+                  <option value="type:Income">Incomes (Source = Income)</option>
+                  <option value="type:Savings">Savings (Target = Savings)</option>
+                  <option value="type:Proxy">Proxy (Target = Proxy)</option>
+                </optgroup>
+                <optgroup label="Automatic">
+                  <option value="leaf">Final costs (Leaf auto)</option>
+                  <option value="root">Root outflows (auto)</option>
+                </optgroup>
+                <optgroup label="By Source Account">
+                  {sourceNames.map((src) => (
+                    <option key={src} value={`source:${src}`}>
+                      Source: {src}
+                    </option>
+                  ))}
+                </optgroup>
               </select>
             )}
           </div>
         </div>
 
-        {sortedDates.length > 0 && chartMode !== "compare" && (
+        {sortedDates.length > 0 && chartMode !== "compare" && chartMode !== "overview" && (
           <div className="pt-history-stats-bar">
             <span className="pt-history-stat">
               Latest ({sortedDates[sortedDates.length - 1]}):{" "}
@@ -686,6 +800,21 @@ export function TransfersHistoryTable() {
               No history snapshots yet. Click <strong>Generate Snapshot</strong> to record today's
               costs.
             </div>
+          ) : chartMode === "overview" ? (
+            <Chart
+              chartType={singleDate ? "ColumnChart" : "LineChart"}
+              width="100%"
+              height="350px"
+              data={overviewChartData}
+              chartEvents={chartEvents}
+              options={{
+                ...baseChartOptions,
+                colors: ["#16a34a", "#dc2626", "#4B4894"],
+                lineWidth: 3,
+                pointSize: 5,
+                curveType: "function",
+              }}
+            />
           ) : chartMode === "total" ? (
             <Chart
               chartType={singleDate ? "ColumnChart" : "AreaChart"}
